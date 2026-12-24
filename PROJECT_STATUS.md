@@ -14,7 +14,6 @@
 
 ## Pending
 
-- Push the current source and workflow update to GitHub and verify its Actions run.
 - Install and visually validate on iQOO 12. No Android device is attached to this workspace.
 - Replay the gameplay review as video if the video file is uploaded; only its pasted text is currently available.
 
@@ -33,9 +32,9 @@
 - Command: local Gradle 8.13 `--no-daemon testDebugUnitTest assembleDebug` — `BUILD SUCCESSFUL`.
 - Tests: 20 passed; 0 failures; 0 errors.
 - App version: 6.2 (version code 8), debug APK.
+- GitHub Actions run #17 for commit `4fbe36433067f0284450a0af0abf97aaa6439631` passed, including test/build and APK artifact upload.
 
 ## Exact next steps
 
-1. Push this commit to `main` and confirm GitHub Actions completes the unit tests and APK build.
-2. Install the APK on iQOO 12, grant overlay and capture permissions, then inspect live coordinates and line alignment during actual gameplay.
-3. Use **SAVE DEBUG DATA** and **Export debug ZIP** to share a selected frame when detector or physics calibration is needed.
+1. Install the APK on iQOO 12, grant overlay and capture permissions, then inspect live coordinates and line alignment during actual gameplay.
+2. Use **SAVE DEBUG DATA** and **Export debug ZIP** to share a selected frame when detector or physics calibration is needed.
