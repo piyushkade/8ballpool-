@@ -30,6 +30,7 @@
 ## Current errors and limitations
 
 - Final local run: `testDebugUnitTest assembleDebug` passed, 30 tests, 0 failures, 0 errors.
+- GitHub Actions run #19 for commit `819edba25a06f8f65c46e22dc78f0ba153308a32` passed the same test/build job and uploaded `pool-live-trainer-debug`.
 - Android SDK tools emit an SDK XML v4 metadata warning; it has not blocked builds.
 - Table geometry is axis-aligned and does not correct perspective skew. Cue direction needs a visible high-contrast in-game aim guide. Ball identity uses color/stripe appearance, not printed-number OCR. Spin is not detected.
 - Pool friction and cushion restitution are not calibrated to observed outcomes. Even with future speed calibration, paths remain approximations until game-specific friction, spin and rebound behavior are measured.
@@ -38,11 +39,10 @@
 ## Last successful build/test
 
 - Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
-- Result: `BUILD SUCCESSFUL`; 30 tests passed; 0 failures; 0 errors. `git diff --check` also passed.
+- Result: `BUILD SUCCESSFUL`; 30 tests passed; 0 failures; 0 errors. `git diff --check` also passed. GitHub Actions run #19 also passed and uploaded the APK artifact.
 - APK: version 6.3 debug, arm64-v8a.
 
 ## Exact next steps
 
-1. Commit and push version 6.3 to `main`, then confirm the push-triggered GitHub Actions test/build.
-2. Copy the final APK and complete source archive to the requested outputs folder.
-3. Device validation still requires the iQOO 12; power-meter detection/calibration requires valid gameplay pixels and observed shot outcomes.
+1. Install on the iQOO 12 and verify MediaProjection startup, pass-through touch behavior, static test-line placement and real trajectory visibility.
+2. Power-meter detection requires a valid gameplay capture that shows the meter. Calibrated speed/stopping predictions also require observed shot outcomes at multiple power settings.
