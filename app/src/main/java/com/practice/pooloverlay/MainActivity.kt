@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -126,6 +127,14 @@ class MainActivity : Activity() {
         }
         page.addView(instructions, matchWidth())
 
+        val debugEnabled = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_DEBUG, false)
+        page.addView(CheckBox(this).apply {
+            text = "Show alignment diagnostics"
+            isChecked = debugEnabled
+            setOnCheckedChangeListener { _, enabled -> setAlignmentDebugEnabled(enabled) }
+        }, matchWidth())
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -224,6 +233,19 @@ class MainActivity : Activity() {
     private fun stopOverlay() {
         stopService(Intent(this, OverlayService::class.java))
         renderStatus("Overlay stopped.")
+    }
+
+    private fun setAlignmentDebugEnabled(enabled: Boolean) {
+        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(OverlayService.PREF_DEBUG, enabled).apply()
+        val running = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (running) {
+            startService(Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_SET_DEBUG
+                putExtra(OverlayService.EXTRA_DEBUG_ENABLED, enabled)
+            })
+        }
     }
 
     private fun sendVisibilityAction(action: String) {

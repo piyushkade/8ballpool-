@@ -2,42 +2,40 @@
 
 ## Completed and verified
 
-- Inspected the V5 source archive. Its previous bright-pixel scan was not a pool-ball detector and V5 did not include the requested POOL bubble.
-- Replaced the ZIP-only repository structure with a root Android Studio Kotlin project while preserving application ID `com.practice.pooloverlay`.
-- Fixed MediaProjection startup by starting the correctly typed foreground service and registering its callback before creating the virtual display.
-- Added a draggable touchable POOL bubble and a separate full-screen transparent, non-touchable prediction layer.
-- Added capture lifecycle handling, orientation resize, pause/resume, and a last-game-frame preview while the main activity is visible.
-- Added OpenCV table and pocket candidate checks, Hough-circle ball candidates, color/stripe family classification, confidence checks, and temporal ball tracking.
-- Added visible guide-line cue direction estimation. Predictions are withheld when the guide line is not confidently detected.
-- Added deterministic normalized ghost-ball and equal-mass collision calculations, cue/object paths, rolling deceleration, pocket capture, cushion response, and a limit of three cushion contacts.
-- Added 15 unit tests: 12 physics tests and 3 tracking tests.
-- Added GitHub Actions to run tests, build the debug APK, and upload it as an artifact.
-- Local and GitHub Actions builds succeeded. GitHub Actions run #12 passed all tests/build steps and uploaded `pool-live-trainer-debug`.
+- Re-read the gameplay review and inspected the existing V6 source. The review was provided as text; no 27-second video file was present in the available attachments.
+- Found and fixed a physics coordinate bug: simulated world-space path points were converted to normalized screen coordinates inside the simulator and converted a second time by its caller. Vertical coordinates could therefore be multiplied by the table aspect ratio twice and end up outside the table.
+- Added one explicit capture-to-overlay transform using captured image size, display size, crop origin, and the overlay view's measured on-screen origin. Capture crops are preserved when the ImageReader image is converted to a bitmap.
+- Added a persisted alignment-diagnostics switch showing table bounds, ball centers/IDs/radii, aim vector, capture/display dimensions, overlay origin/scale, and cushion contact labels C1/C2/C3 (Q1/Q2/Q3 for the cue's post-collision path).
+- Rendered each tracked ball's measured radius and displayed the ghost-ball position.
+- Added regression coverage for world-to-screen physics conversion, cushion contacts staying on the playable bounds, and capture/overlay scale, crop, and inset mapping.
+- MediaProjection lifecycle and POOL overlay fixes remain integrated; Android Studio project and GitHub Actions workflow remain in the repository.
 
 ## Pending
 
-- Validate MediaProjection capture, touch pass-through, detection accuracy, and performance on an iQOO 12. No Android device is attached to this workspace.
+- Install and validate the new APK on iQOO 12 with actual 8 Ball Pool gameplay. No Android device is attached to this workspace.
+- Replay the user's 27-second video as a repeatable input if the video is uploaded; the current attachment contains only the review text.
 
 ## Current errors and limitations
 
-- No current local or CI compile/test errors. The first CI attempt exposed a removed Android SDK `tools` package in setup; workflow commit `021ab53` switched setup to `platform-tools`, and run #12 passed.
-- Runtime behavior and vision accuracy have not been verified on an actual device.
-- Cue direction requires the game to show a visible high-contrast aim guide. Ball identity is based on color/stripe family, not OCR of printed numbers.
-- Spin, exact shot power, game-specific friction, and cushion parameters are approximations because those values cannot be recovered reliably from one screenshot.
-- The local SDK manager prints an SDK XML version warning (installed metadata version 4 versus tool support through version 3); it does not prevent the build.
-- The debug APK targets `arm64-v8a`, matching the iQOO 12 CPU architecture; other ABIs are not included.
+- No current local compile or test failures.
+- The latest fixes have not been visually validated on real gameplay frames. Unit tests cannot establish that the detected table, balls, or cue guide align with the game artwork.
+- Table detection currently uses the green-cloth contour's axis-aligned bounds and does not apply a perspective homography. A skewed or unusual table view may require a corner-based transform once real frames are available.
+- Cue direction requires a visible high-contrast in-game guide. Ball identity uses color/stripe classification, not OCR of printed numbers.
+- Spin, exact shot power, game-specific friction, and cushion response remain approximate because those inputs cannot be reliably inferred from a static frame.
+- The local SDK manager emits an SDK XML version warning (metadata v4 versus tool support through v3); it does not prevent the build.
+- The debug APK targets `arm64-v8a`, matching iQOO 12; other ABIs are not included.
 
 ## Last successful build/test
 
-- Local command: `gradle --no-daemon testDebugUnitTest assembleDebug` — `BUILD SUCCESSFUL`.
-- Unit tests: 15 passed (12 physics, 3 tracking).
+- Command: `gradle --no-daemon testDebugUnitTest assembleDebug` — `BUILD SUCCESSFUL` in 55 seconds.
+- Unit tests: 19 passed (14 physics, 3 tracking, 2 coordinate transform); 0 failures and 0 errors.
 - Toolchain: JDK 17, Gradle 8.13, Android SDK 35, OpenCV 4.9.0.
-- GitHub Actions: run #12 on commit `021ab53261bfe423483daf9a574939d2e4939ab9` passed and uploaded the APK artifact.
-- APK: `app/build/outputs/apk/debug/app-debug.apk` (22,461,050 bytes; package `com.practice.pooloverlay`, version 6.0).
+- This build includes the coordinate/physics fixes, diagnostics, and app version 6.1. A GitHub Actions run for the updated commit is pending.
 
 ## Exact next steps
 
-1. Install the debug APK on an iQOO 12.
-2. Grant display-over-other-apps access and approve Android's MediaProjection prompt.
-3. Open 8 Ball Pool and verify capture, bubble pause/resume, touch-through, table/ball/aim detection, and prediction overlays.
-4. Record any device-specific capture or detection failures and tune only against real gameplay frames.
+1. Commit and push the tested V6.1 code and status update to `main`.
+2. Confirm GitHub Actions passes and uploads the V6.1 APK.
+3. Copy the version 6.1 APK and complete source archive into `outputs/`.
+4. Install on iQOO 12; enable alignment diagnostics and verify capture/overlay mapping, table and ball centers, cue/object paths, and every visible cushion contact.
+5. If uploaded, replay the actual gameplay video and tune detection against its real frames rather than synthetic assumptions.

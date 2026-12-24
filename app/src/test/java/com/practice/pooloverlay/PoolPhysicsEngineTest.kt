@@ -84,6 +84,39 @@ class PoolPhysicsEngineTest {
         assertEquals(3, path.cushionContacts.size)
     }
 
+    @Test fun verticalCushionContactIsConvertedBackToScreenCoordinatesOnce() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(
+            maxCushionContacts = 1,
+            rollingDeceleration = 0.01
+        ))
+        val path = engine.simulateFreePath(Vec2(0.5, 0.5), Vec2(0.0, 1.0), 1.4, 0.02, table())
+
+        assertEquals(1, path.cushionContacts.size)
+        assertEquals(0.96, path.cushionContacts.single().y, 1e-6)
+    }
+
+    @Test fun threeCushionPathAndContactsStayInsidePlayableBounds() {
+        val radius = 0.02
+        val aspect = 2.0
+        val path = PoolPhysicsEngine(PhysicsConfig(
+            maxCushionContacts = 3,
+            rollingDeceleration = 0.01
+        )).simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.8), 2.2, radius, table())
+
+        assertEquals(3, path.cushionContacts.size)
+        for (point in path.points + path.cushionContacts) {
+            assertTrue("x=${point.x}", point.x in radius - 1e-6..1.0 - radius + 1e-6)
+            assertTrue("y=${point.y}", point.y in radius * aspect - 1e-6..1.0 - radius * aspect + 1e-6)
+        }
+        for (contact in path.cushionContacts) {
+            val onVerticalCushion = kotlin.math.abs(contact.x - radius) < 1e-6 ||
+                kotlin.math.abs(contact.x - (1.0 - radius)) < 1e-6
+            val onHorizontalCushion = kotlin.math.abs(contact.y - radius * aspect) < 1e-6 ||
+                kotlin.math.abs(contact.y - (1.0 - radius * aspect)) < 1e-6
+            assertTrue("contact=$contact", onVerticalCushion || onHorizontalCushion)
+        }
+    }
+
     @Test fun pocketCaptureStopsBall() {
         val engine = PoolPhysicsEngine(PhysicsConfig(rollingDeceleration = 0.05))
         val path = engine.simulateFreePath(

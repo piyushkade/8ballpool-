@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -49,6 +50,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
     private var lastStatusAt = 0L
     private var previewPath: String? = null
     private var stopped = false
+    @Volatile private var captureDisplayWidth = 0
+    @Volatile private var captureDisplayHeight = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +76,12 @@ class OverlayService : Service(), ComponentCallbacks2 {
             ACTION_ACTIVITY_HIDDEN -> {
                 activityVisible = false
                 renderer?.visibility = View.VISIBLE
+                return START_NOT_STICKY
+            }
+            ACTION_SET_DEBUG -> {
+                val enabled = intent.getBooleanExtra(EXTRA_DEBUG_ENABLED, false)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_DEBUG, enabled).apply()
+                renderer?.debugEnabled = enabled
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -148,6 +157,7 @@ class OverlayService : Service(), ComponentCallbacks2 {
         }
         windowManager.addView(layer, layerParams)
         renderer = layer
+        layer.debugEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_DEBUG, false)
         layer.visibility = if (activityVisible) View.INVISIBLE else View.VISIBLE
 
         val chip = TextView(this).apply {
@@ -236,6 +246,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
 
     private fun startCapture(mediaProjection: MediaProjection) {
         val metrics = captureMetrics()
+        captureDisplayWidth = metrics.widthPixels
+        captureDisplayHeight = metrics.heightPixels
         val reader = newImageReader(metrics.widthPixels, metrics.heightPixels)
         imageReader = reader
         virtualDisplay = mediaProjection.createVirtualDisplay(
@@ -264,12 +276,27 @@ class OverlayService : Service(), ComponentCallbacks2 {
             val now = SystemClock.elapsedRealtime()
             if (now - lastAnalysisAt < ANALYSIS_INTERVAL_MS) return
             lastAnalysisAt = now
-            bitmap = imageToBitmap(image)
-            val analysis = analysisEngine.analyze(bitmap, now)
-            renderer?.post { renderer?.submit(analysis) }
+            val captured = imageToBitmap(image)
+            val frameBitmap = captured.bitmap
+            bitmap = frameBitmap
+            val analysis = analysisEngine.analyze(frameBitmap, now)
+            val targetRenderer = renderer
+            val displayWidth = captureDisplayWidth.takeIf { it > 0 } ?: captured.imageWidth
+            val displayHeight = captureDisplayHeight.takeIf { it > 0 } ?: captured.imageHeight
+            targetRenderer?.post {
+                targetRenderer.submit(
+                    analysis = analysis,
+                    sourceWidth = captured.imageWidth,
+                    sourceHeight = captured.imageHeight,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
+                    sourceOffsetX = captured.crop.left,
+                    sourceOffsetY = captured.crop.top
+                )
+            }
             val currentPreview = if (now - lastPreviewAt >= PREVIEW_INTERVAL_MS) {
                 lastPreviewAt = now
-                savePreview(bitmap).also { previewPath = it }
+                savePreview(frameBitmap).also { previewPath = it }
             } else null
             if (now - lastStatusAt >= STATUS_INTERVAL_MS || currentPreview != null) {
                 lastStatusAt = now
@@ -283,15 +310,26 @@ class OverlayService : Service(), ComponentCallbacks2 {
         }
     }
 
-    private fun imageToBitmap(image: Image): Bitmap {
+    private data class CapturedFrame(
+        val bitmap: Bitmap,
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val crop: Rect
+    )
+
+    private fun imageToBitmap(image: Image): CapturedFrame {
         val plane = image.planes.first()
         val pixelStride = plane.pixelStride
         val paddedWidth = plane.rowStride / pixelStride
         val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
         padded.copyPixelsFromBuffer(plane.buffer)
-        val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+        val crop = Rect(image.cropRect)
+        if (!crop.intersect(0, 0, image.width, image.height) || crop.isEmpty) {
+            crop.set(0, 0, image.width, image.height)
+        }
+        val cropped = Bitmap.createBitmap(padded, crop.left, crop.top, crop.width(), crop.height())
         if (cropped !== padded) padded.recycle()
-        return cropped
+        return CapturedFrame(cropped, image.width, image.height, crop)
     }
 
     private fun savePreview(bitmap: Bitmap): String {
@@ -344,6 +382,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
         val display = virtualDisplay ?: return
         try {
             val metrics = captureMetrics()
+            captureDisplayWidth = metrics.widthPixels
+            captureDisplayHeight = metrics.heightPixels
             val replacement = newImageReader(metrics.widthPixels, metrics.heightPixels)
             val old = imageReader
             imageReader = replacement
@@ -416,14 +456,17 @@ class OverlayService : Service(), ComponentCallbacks2 {
         const val ACTION_STATUS = "com.practice.pooloverlay.action.STATUS"
         const val ACTION_ACTIVITY_VISIBLE = "com.practice.pooloverlay.action.ACTIVITY_VISIBLE"
         const val ACTION_ACTIVITY_HIDDEN = "com.practice.pooloverlay.action.ACTIVITY_HIDDEN"
+        const val ACTION_SET_DEBUG = "com.practice.pooloverlay.action.SET_DEBUG"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
+        const val EXTRA_DEBUG_ENABLED = "debug_enabled"
         const val EXTRA_STATUS = "status"
         const val EXTRA_PREVIEW_PATH = "preview_path"
         const val PREFS = "pool_live_trainer"
         const val PREF_STATUS = "status"
         const val PREF_RUNNING = "running"
         const val PREF_PREVIEW_PATH = "preview_path"
+        const val PREF_DEBUG = "alignment_debug"
         private const val CHANNEL_ID = "pool_capture"
         private const val NOTIFICATION_ID = 41
         private const val PREVIEW_FILE = "latest-screen-capture.jpg"

@@ -177,12 +177,14 @@ class PoolPhysicsEngine(private val config: PhysicsConfig = PhysicsConfig()) {
         val left = radius
         val right = 1.0 - radius
         if (bottom <= top || right <= left || initialVelocity.length() <= 1e-8) {
-            result.points += fromWorld(start, table.aspectRatio)
+            result.points += start
             return result
         }
         var position = Vec2(start.x.coerceIn(left, right), start.y.coerceIn(top, bottom))
         var velocity = initialVelocity
-        result.points += fromWorld(position, table.aspectRatio)
+        // Keep every point in world space until WorldPath.toNormalized(). Converting here
+        // and again in toNormalized() multiplied Y by the table aspect ratio twice.
+        result.points += position
         val steps = (config.maxSimulationSeconds / config.timeStep).toInt().coerceIn(1, 2400)
         for (step in 0 until steps) {
             val speed = velocity.length()
@@ -193,7 +195,7 @@ class PoolPhysicsEngine(private val config: PhysicsConfig = PhysicsConfig()) {
 
             val pocket = table.pockets.firstOrNull { p -> distanceToSegment(p.position, position, next) <= p.captureRadius }
             if (pocket != null) {
-                result.points += fromWorld(next, table.aspectRatio)
+                result.points += next
                 result.pocketId = pocket.id
                 break
             }
@@ -202,7 +204,7 @@ class PoolPhysicsEngine(private val config: PhysicsConfig = PhysicsConfig()) {
                 distanceToSegment(obstacle.first, position, next) <= radius + obstacle.second
             }
             if (blocker != null) {
-                result.points += fromWorld(next, table.aspectRatio)
+                result.points += next
                 result.blockedByBallId = blocker.first
                 break
             }
@@ -222,11 +224,11 @@ class PoolPhysicsEngine(private val config: PhysicsConfig = PhysicsConfig()) {
                 bounced = true
             }
             position = contact
-            if ((position - result.points.last().let { fromWorld(it, table.aspectRatio) }).length() > 0.004 || bounced) {
-                result.points += fromWorld(position, table.aspectRatio)
+            if ((position - result.points.last()).length() > 0.004 || bounced) {
+                result.points += position
             }
             if (bounced) {
-                result.cushions += fromWorld(position, table.aspectRatio)
+                result.cushions += position
                 if (result.cushions.size >= config.maxCushionContacts) break
                 velocity = Vec2(vx, vy)
             }

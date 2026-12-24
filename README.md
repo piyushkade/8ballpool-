@@ -14,8 +14,10 @@ Pool Live Trainer is a native Kotlin Android overlay for learning and reviewing 
 - Temporal nearest-neighbour ball tracks with smoothed positions and measured velocity.
 - Cue direction from a visible bright in-game line that aligns with a detected ball. The app refuses to guess when it cannot find a reliable line.
 - Normalized ghost-ball geometry, equal-mass impulse response, cue-ball and object-ball paths, rolling deceleration, cushion restitution, pocket capture, and up to three cushion contacts.
-- Detection and prediction paths rendered over the game, with confidence and blocking warnings.
-- Physics/tracker unit tests and a GitHub Actions APK artifact workflow.
+- Explicit capture-image to overlay-canvas mapping, including image crop offsets, display scaling, and the overlay's actual screen origin.
+- Detection and prediction paths rendered over the game, with distinct cue/object paths, ghost ball, C1/C2/C3 cushion markers, confidence and blocking warnings.
+- Optional alignment diagnostics for the detected table bounds, ball IDs/centers/radii, cue direction and coordinate transform.
+- Physics, tracking and coordinate-transform unit tests; GitHub Actions runs tests and uploads a debug APK.
 
 ## Build and install
 
@@ -34,7 +36,9 @@ Open the app, allow **Display over other apps**, approve Android's screen-captur
 - Cue direction requires a visible high-contrast in-game guide line. If the game hides it, the app reports that and suppresses the shot prediction instead of inferring an aim from ball placement.
 - Spin, exact shot power, game-specific friction, and cushion behavior are not observable from a single screenshot. Defaults are exposed in `PhysicsConfig`; displayed paths are approximate and never claim 100% accuracy.
 - Table and pocket confidence comes from image geometry and dark-region checks. Menus, unusual table skins, animations, effects, or an Android capture that excludes the game can lower confidence or prevent detection.
-- The local project builds and physics/tracking tests run in this workspace. Touch pass-through, actual game capture, frame rate, and detection accuracy still require an iQOO 12 run; no phone is attached here.
+- Physics paths are now converted from table world coordinates to screen coordinates once. The simulator and coordinate transform have unit tests, but visible cushion alignment has not been checked against a recorded gameplay frame.
+- The local project and GitHub Actions build pass. Touch pass-through, actual game capture, frame rate, and detection accuracy still require an iQOO 12 run; no phone is attached here.
+- The review message arrived as text only; no 27-second video file was present in the available attachments, so frame-by-frame video validation could not be performed.
 
 ## Project status
 
