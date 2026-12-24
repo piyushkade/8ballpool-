@@ -7,6 +7,7 @@ import org.opencv.core.Size
 import org.opencv.core.Rect as CvRect
 import org.opencv.imgproc.Imgproc
 import kotlin.math.hypot
+import kotlin.math.sqrt
 
 /** Uses a visible in-game white guide/cue segment. It does not infer an aim direction from ball layout. */
 class CueDirectionDetector {
@@ -55,8 +56,8 @@ class CueDirectionDetector {
                         screenDirection.y / table.bounds.height().coerceAtLeast(1)
                     )
                     val aspect = table.aspectRatio
-                    val worldDirection = Vec2(normalizedDirection.x, normalizedDirection.y / aspect).normalized() ?: continue
-                    val bestHit = others.mapNotNull { ball ->
+                    val worldDirection = AimDirectionCoordinates.toWorldUnit(normalizedDirection, aspect) ?: continue
+                    val firstHit = others.asSequence().filter { it.confidence >= 0.45 }.mapNotNull { ball ->
                         val ballWorld = Vec2(ball.position.x, ball.position.y / aspect)
                         val cueWorld = Vec2(cue.position.x, cue.position.y / aspect)
                         val delta = ballWorld - cueWorld
@@ -64,15 +65,18 @@ class CueDirectionDetector {
                         if (along <= 0.0) null else {
                             val miss = (delta - worldDirection * along).length()
                             val allowed = cue.radius + ball.radius
-                            if (miss <= allowed * 1.8) (ball to (1.0 - miss / (allowed * 1.8)).coerceIn(0.0, 1.0)) else null
+                            if (miss > allowed) null else {
+                                val travel = along - sqrt((allowed * allowed - miss * miss).coerceAtLeast(0.0))
+                                Triple(ball, travel, (1.0 - miss / allowed).coerceIn(0.0, 1.0))
+                            }
                         }
-                    }.maxByOrNull { it.second }
+                    }.minByOrNull { it.second }
                     val lineQuality = (length / (table.bounds.width() * 0.34)).coerceIn(0.0, 1.0)
                     val originQuality = (1.0 - nearDistance / (radius * 2.3)).coerceIn(0.0, 1.0)
-                    val alignment = bestHit?.second ?: 0.0
+                    val alignment = firstHit?.third ?: 0.0
                     val score = (0.18 + 0.22 * lineQuality + 0.22 * originQuality + 0.38 * alignment)
                         .coerceIn(0.0, 0.92)
-                    if (best == null || score > best!!.score) best = Candidate(normalizedDirection, score, bestHit?.first?.id)
+                    if (best == null || score > best!!.score) best = Candidate(worldDirection, score, firstHit?.first?.id)
                 }
             }
             val chosen = best ?: return null
@@ -80,7 +84,7 @@ class CueDirectionDetector {
             return AimEstimate(
                 chosen.direction,
                 chosen.score,
-                "screen guide aligned to ball ${chosen.target}",
+                "unit table-world guide aligned to first ball ${chosen.target}",
                 chosen.target
             )
         } finally {

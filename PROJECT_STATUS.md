@@ -2,39 +2,47 @@
 
 ## Completed and verified locally
 
-- Fixed the physics path coordinate conversion that applied the table aspect ratio twice, and added regression coverage for bounded paths and cushion contacts.
-- Maps captured crop pixels to the overlay using capture/display dimensions, crop offset, and the overlay's measured screen origin.
-- Added live alignment and pipeline diagnostics: raw capture pixels, table-local normalized coordinates, overlay pixels, table bounds, tracked ball centers/radii, aim vector, selected target, ghost ball, collision point, prediction confidence, and ordered object/cue cushion contacts.
-- Added **Copy latest coordinates**. The copied values come from the same analyzed frame submitted to the prediction renderer.
-- Added opt-in structured recording with JSONL, ball CSV, trajectory CSV, physics parameters, timestamps, capture and display geometry, pockets, detection status, and a blank actual-outcomes CSV template.
-- Added one-shot annotated screenshot capture via **SAVE DEBUG DATA**. Routine structured recording does not save screenshots. ZIP export uses Android's user-selected document destination; there is no automatic upload.
-- Bumped the Android app to version 6.2, version code 8.
-- Added a recorder/export unit test. Local suite: 20 passed (14 physics, 3 tracking, 2 capture transform, 1 recorder/export); 0 failures and 0 errors.
-- Local Android build completed successfully with JDK 17, Gradle 8.13, Android SDK 35, and OpenCV 4.9.0.
+- Rejected overfull candidate scenes instead of feeding more than 16 ball-like detections into tracking and shot physics. The rejection is explicit and clears stale tracks.
+- Tightened circle radii, cloth/color appearance checks and duplicate rejection. Tracks older than two missed frames no longer appear as current detections; matching uses velocity-predicted positions.
+- Aim vectors are now converted from the legacy table-normalized axes to a unit table-world vector before reaching physics. Physics uses the same selected target as the guide detector and suppresses a prediction if that target is blocked or missing.
+- Fixed render visibility diagnostics: path visibility compares mapped coordinates with the full overlay view bounds, and reports actual `Canvas.drawPath` calls, mapped points inside the table/view, plus static test-line draw status.
+- Added a compact pipeline panel and an independent dashed `OVERLAY TEST LINE · NOT A PREDICTION` setting. The line does not depend on ball detection or physics; it still requires detected table bounds for placement.
+- Added explicit power-aware physics input and calibration interpolation from measured power/speed samples. When power is not available, the app shows `POWER NOT DETECTED`, draws the direction-to-collision geometry, and withholds travel/stopping paths rather than using an invented speed.
+- Added unit coverage for recorded aim-vector conversion, target mismatch suppression, missing power behavior, calibration interpolation, tracked-frame rejection rules, overlay coordinate mapping, renderer report export, and existing physics behavior.
+- App version is 6.3 (version code 9).
 
-## Pending
+## Input data findings (JSONL/CSV only)
 
-- Install and visually validate on iQOO 12. No Android device is attached to this workspace.
-- Replay the gameplay review as video if the video file is uploaded; only its pasted text is currently available.
+- The two supplied sessions contain 1,220 and 941 structured frames. The screenshots the user identified as invalid were excluded from this review.
+- Recorded ball counts have medians of 47 and 45, with maxima of 73 and 83. These counts exceed the 16-ball physical limit and would now be rejected at the live-analysis safety gate.
+- Of frames with aim and prediction target IDs, the recorded IDs disagree in 13/39 and 14/23 cases. The current engine now ties prediction selection to the cue-guide target and suppresses target switching.
+- The old logged aim magnitudes were approximately 0.002, because their components were divided by independent table width and height. New aim vectors are unit table-world values; a regression test uses frame 1213's recorded vector and table aspect.
+- Recorded cue-initial paths commonly had only two points. That is the direct line to first collision; recorded object paths often stopped after two to five points because the stored track set contained many candidates and blockers.
+- These are baseline dataset measurements. They do not prove new image detections are accurate; invalid screenshots were not used to rerun vision.
+
+## Pending features and validation
+
+- No reliable shot-power bar detector can be established from the available input: structured records do not contain power-bar pixels, and the user asked that the supplied screenshots not be checked. The app currently reports power as unavailable. No calibrated speed-dependent object/cue travel, rebound distance, or stopping point is shown until a valid meter reading and measured calibration are available.
+- A measured calibration profile is not yet configurable in the Android UI. `ShotPowerCalibration` only interpolates between provided observations and refuses extrapolation.
+- Install and visually validate capture, transparent pass-through, test-line placement and trajectory visibility on the iQOO 12. No physical phone is attached to this workspace.
+- Validate table and ball detection against a valid gameplay frame/video before claiming detection accuracy or tuning thresholds further.
 
 ## Current errors and limitations
 
-- No current local compilation or unit-test failures.
-- The Gradle wrapper download timed out in this environment; the already-installed local Gradle 8.13 was used successfully.
-- Android SDK tools report an SDK XML v4 metadata warning; it does not block the build.
-- Real gameplay detection and line alignment have not been visually verified. Unit tests cannot establish the visual detector's accuracy on an iQOO 12 frame.
-- Table detection uses axis-aligned bounds and does not correct perspective skew. Cue direction depends on a visible high-contrast game aim guide.
-- Ball identity is based on color/stripe appearance, not OCR of printed numbers. Spin, exact shot power, and game-specific friction/cushion response are not recoverable reliably from a single screenshot, so physics paths remain approximate.
-- The debug APK is built for arm64-v8a, matching iQOO 12; other ABIs are not included.
+- Final local run: `testDebugUnitTest assembleDebug` passed, 30 tests, 0 failures, 0 errors.
+- Android SDK tools emit an SDK XML v4 metadata warning; it has not blocked builds.
+- Table geometry is axis-aligned and does not correct perspective skew. Cue direction needs a visible high-contrast in-game aim guide. Ball identity uses color/stripe appearance, not printed-number OCR. Spin is not detected.
+- Pool friction and cushion restitution are not calibrated to observed outcomes. Even with future speed calibration, paths remain approximations until game-specific friction, spin and rebound behavior are measured.
+- Android runtime behavior and actual iQOO 12 line alignment remain unverified on a physical device.
 
 ## Last successful build/test
 
-- Command: local Gradle 8.13 `--no-daemon testDebugUnitTest assembleDebug` — `BUILD SUCCESSFUL`.
-- Tests: 20 passed; 0 failures; 0 errors.
-- App version: 6.2 (version code 8), debug APK.
-- GitHub Actions run #17 for commit `4fbe36433067f0284450a0af0abf97aaa6439631` passed, including test/build and APK artifact upload.
+- Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
+- Result: `BUILD SUCCESSFUL`; 30 tests passed; 0 failures; 0 errors. `git diff --check` also passed.
+- APK: version 6.3 debug, arm64-v8a.
 
 ## Exact next steps
 
-1. Install the APK on iQOO 12, grant overlay and capture permissions, then inspect live coordinates and line alignment during actual gameplay.
-2. Use **SAVE DEBUG DATA** and **Export debug ZIP** to share a selected frame when detector or physics calibration is needed.
+1. Commit and push version 6.3 to `main`, then confirm the push-triggered GitHub Actions test/build.
+2. Copy the final APK and complete source archive to the requested outputs folder.
+3. Device validation still requires the iQOO 12; power-meter detection/calibration requires valid gameplay pixels and observed shot outcomes.

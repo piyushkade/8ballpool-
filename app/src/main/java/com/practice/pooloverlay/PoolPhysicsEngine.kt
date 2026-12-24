@@ -87,15 +87,20 @@ class PoolPhysicsEngine(val config: PhysicsConfig = PhysicsConfig()) {
         objectBalls: List<PhysicsBall>,
         table: PhysicsTable,
         aimDirection: Vec2,
-        aimConfidence: Double
+        aimConfidence: Double,
+        expectedTargetId: Int? = null,
+        initialSpeedWidthsPerSecond: Double? = config.initialSpeedWidthsPerSecond
     ): ShotPrediction? {
         val aspect = table.aspectRatio
         if (aspect <= 0.5 || aspect >= 3.0 || cueBall.radius <= 0.0) return null
-        val direction = toWorld(aimDirection, aspect).normalized() ?: return null
+        // AimEstimate.direction is a unit vector in table-world units (both axes scaled by table width).
+        val directionMagnitude = aimDirection.length()
+        if (!directionMagnitude.isFinite() || directionMagnitude !in 0.85..1.15) return null
+        val direction = aimDirection * (1.0 / directionMagnitude)
         if (aimConfidence < 0.30) return null
         val cueWorld = toWorld(cueBall.position, aspect)
-        val targets = objectBalls.filter { it.id != cueBall.id && it.confidence >= 0.2 }
-        val impact = targets.mapNotNull { target ->
+        val targets = objectBalls.filter { it.id != cueBall.id && it.confidence >= 0.45 }
+        val impacts = targets.mapNotNull { target ->
             val targetWorld = toWorld(target.position, aspect)
             val relative = targetWorld - cueWorld
             val along = relative.dot(direction)
@@ -105,17 +110,40 @@ class PoolPhysicsEngine(val config: PhysicsConfig = PhysicsConfig()) {
             val travel = along - sqrt(max(0.0, combinedRadius * combinedRadius - perpendicularSq))
             if (travel < 0.0) return@mapNotNull null
             Triple(target, travel, targetWorld)
-        }.minByOrNull { it.second }
+        }
+        val nearestImpact = impacts.minByOrNull { it.second }
+        val selectedImpact = if (expectedTargetId == null) nearestImpact else
+            impacts.firstOrNull { it.first.id == expectedTargetId }
+        val targetMismatch = expectedTargetId != null && selectedImpact != null &&
+            nearestImpact?.first?.id != expectedTargetId
 
         val worldTable = table.copy(pockets = table.pockets.map { it.copy(position = toWorld(it.position, aspect)) })
-        val initialVelocity = direction * config.initialSpeedWidthsPerSecond
+        if (initialSpeedWidthsPerSecond != null &&
+            (!initialSpeedWidthsPerSecond.isFinite() || initialSpeedWidthsPerSecond <= 0.0)) return null
+        // Unit speed is used only to resolve collision geometry when power is unknown; no travel distance
+        // is simulated or presented in that case.
+        val initialVelocity = direction * (initialSpeedWidthsPerSecond ?: 1.0)
+        if (expectedTargetId != null && (selectedImpact == null || targetMismatch)) {
+            val reason = if (selectedImpact == null) {
+                "Selected target $expectedTargetId no longer intersects the aim line; target switching was suppressed."
+            } else {
+                "Selected target $expectedTargetId is shadowed by nearer ball ${nearestImpact?.first?.id}; prediction suppressed instead of switching targets."
+            }
+            return ShotPrediction(
+                cueInitialPath = TrajectoryPath(listOf(cueBall.position)), objectBallId = null,
+                objectPath = null, cueAfterPath = null, collisionPoint = null, ghostBallPoint = null,
+                confidence = 0.0, cutAngleDegrees = null, warning = reason
+            )
+        }
+        val impact = selectedImpact
         if (impact == null) {
             val path = simulate(cueWorld, initialVelocity, cueBall.radius, worldTable, emptyList())
             return ShotPrediction(
                 cueInitialPath = path.toNormalized(aspect), objectBallId = null, objectPath = null,
                 cueAfterPath = null, collisionPoint = null, ghostBallPoint = null,
                 confidence = (table.confidence * aimConfidence * 0.55).coerceIn(0.0, 0.70),
-                cutAngleDegrees = null, warning = "Aim line does not intersect a detected ball."
+                cutAngleDegrees = null,
+                warning = "Aim line does not intersect a detected ball."
             )
         }
 
@@ -124,6 +152,19 @@ class PoolPhysicsEngine(val config: PhysicsConfig = PhysicsConfig()) {
         val normal = (targetWorld - collisionWorld).normalized() ?: return null
         val collision = resolveCollision(initialVelocity, Vec2(0.0, 0.0), normal)
         val cueInitial = TrajectoryPath(listOf(fromWorld(cueWorld, aspect), fromWorld(collisionWorld, aspect)))
+        if (initialSpeedWidthsPerSecond == null) {
+            return ShotPrediction(
+                cueInitialPath = cueInitial,
+                objectBallId = target.id,
+                objectPath = null,
+                cueAfterPath = null,
+                collisionPoint = fromWorld(collisionWorld, aspect),
+                ghostBallPoint = fromWorld(targetWorld - normal * (cueBall.radius + target.radius), aspect),
+                confidence = (table.confidence * cueBall.confidence * target.confidence * aimConfidence).coerceIn(0.0, 0.96),
+                cutAngleDegrees = Math.toDegrees(acos(direction.dot(normal).coerceIn(-1.0, 1.0))),
+                warning = "POWER NOT DETECTED: direction and collision geometry are available; travel and stopping paths are withheld."
+            )
+        }
         val others = targets.filter { it.id != target.id }.map { it.id to (toWorld(it.position, aspect) to it.radius) }
         val objectPathWorld = simulate(targetWorld, collision.second, target.radius, worldTable, others)
         val cuePathWorld = if (collision.first.length() > config.initialSpeedWidthsPerSecond * 0.06) {

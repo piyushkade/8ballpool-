@@ -44,20 +44,31 @@ class LiveAnalysisEngine {
             }
             lastBounds = Rect(smallTable.bounds)
 
-            val observations = ballDetector.detect(rgba, smallTable)
-            val tracked = tracker.update(observations, capturedAtMillis)
             val fullTable = scaleTable(smallTable, 1.0 / scale)
+            val observations = ballDetector.detect(rgba, smallTable)
+            if (observations.size > MAX_PHYSICAL_BALLS) {
+                tracker.clear()
+                return FrameAnalysis(
+                    fullTable, emptyList(), null, null,
+                    "Ball scene rejected: ${observations.size} ball-like candidates exceed the 16-ball table limit. Possible false circles or game UI/dialog; prediction disabled.",
+                    capturedAtMillis, detectedCandidateCount = observations.size
+                )
+            }
+            val tracked = tracker.update(observations, capturedAtMillis)
             val cue = tracked.filter { it.kind == BallKind.CUE }.maxByOrNull { it.confidence }
                 ?: return FrameAnalysis(fullTable, tracked, null, null,
-                    "Table found; cue ball is not confidently identified (${tracked.size} ball candidates).", capturedAtMillis)
+                    "Table found; cue ball is not confidently identified (${observations.size} ball candidates passed validation).", capturedAtMillis,
+                    detectedCandidateCount = observations.size)
             val movingSpeed = hypot(cue.velocity.x, cue.velocity.y / smallTable.aspectRatio)
             if (cue.ageFrames >= 2 && movingSpeed > 0.075) {
-                return FrameAnalysis(fullTable, tracked, null, null, "Ball motion detected; waiting for the table to settle.", capturedAtMillis)
+                return FrameAnalysis(fullTable, tracked, null, null, "Ball motion detected; waiting for the table to settle.", capturedAtMillis,
+                    detectedCandidateCount = observations.size)
             }
-            val others = tracked.filter { it.id != cue.id && it.confidence >= 0.25 }
+            val others = tracked.filter { it.id != cue.id && it.confidence >= 0.45 }
             val aim = cueDetector.detect(rgba, smallTable, cue, others)
                 ?: return FrameAnalysis(fullTable, tracked, null, null,
-                    "Table and balls found; visible cue guide is not clear enough to calculate a shot.", capturedAtMillis)
+                    "Table and balls found; a valid unit-length cue direction and first target intersection were not detected.", capturedAtMillis,
+                    detectedCandidateCount = observations.size)
             val physicsTable = PhysicsTable(
                 aspectRatio = smallTable.aspectRatio,
                 ballRadius = smallTable.ballRadiusPx / smallTable.bounds.width().coerceAtLeast(1),
@@ -68,13 +79,19 @@ class LiveAnalysisEngine {
             )
             val cuePhysics = trackedBall(cue)
             val objectPhysics = others.map(::trackedBall)
-            val prediction = physics.predictShot(cuePhysics, objectPhysics, physicsTable, aim.direction, aim.confidence)
+            val prediction = physics.predictShot(
+                cuePhysics, objectPhysics, physicsTable, aim.direction, aim.confidence,
+                expectedTargetId = aim.targetBallId,
+                // No real power-bar reading or measured speed calibration is available yet.
+                initialSpeedWidthsPerSecond = null
+            )
             val status = when {
-                prediction == null -> "No reliable shot prediction; aim confidence is below threshold."
-                prediction.objectBallId == null -> "Aim path has no detected ball intersection."
-                else -> "${tracked.size} balls · aim ${(aim.confidence * 100).roundToInt()}% · prediction ${(prediction.confidence * 100).roundToInt()}% · ${prediction.warning}"
+                prediction == null -> "No reliable shot prediction; direction magnitude or aim confidence failed validation."
+                prediction.objectBallId == null -> prediction.warning ?: "No valid target collision was found."
+                else -> "${tracked.size} balls · aim ${(aim.confidence * 100).roundToInt()}% · POWER NOT DETECTED · ${prediction.warning}"
             }
-            return FrameAnalysis(fullTable, tracked, aim, prediction, status, capturedAtMillis)
+            return FrameAnalysis(fullTable, tracked, aim, prediction, status, capturedAtMillis,
+                detectedCandidateCount = observations.size)
         } catch (error: Exception) {
             return FrameAnalysis(null, emptyList(), null, null,
                 "Frame analysis error: ${error.message ?: error.javaClass.simpleName}", capturedAtMillis)
@@ -106,4 +123,8 @@ class LiveAnalysisEngine {
 
     private fun absRatio(first: Int, second: Int): Double =
         kotlin.math.abs(first - second).toDouble() / maxOf(first, second, 1)
+
+    companion object {
+        private const val MAX_PHYSICAL_BALLS = 16
+    }
 }

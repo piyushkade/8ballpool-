@@ -16,13 +16,16 @@ class BallDetectionEngine {
         val hsv = Mat()
         val circles = Mat()
         val kernelSize = (table.ballRadiusPx / 5.0).toInt().coerceAtLeast(3).let { if (it % 2 == 0) it + 1 else it }
-        val roiLeft = table.bounds.left.coerceIn(0, rgba.cols() - 1)
-        val roiTop = table.bounds.top.coerceIn(0, rgba.rows() - 1)
+        val inset = (table.ballRadiusPx * 0.85).toInt().coerceAtLeast(2)
+        val roiLeft = (table.bounds.left + inset).coerceIn(0, rgba.cols() - 1)
+        val roiTop = (table.bounds.top + inset).coerceIn(0, rgba.rows() - 1)
+        val roiRight = (table.bounds.right - inset).coerceIn(roiLeft + 1, rgba.cols())
+        val roiBottom = (table.bounds.bottom - inset).coerceIn(roiTop + 1, rgba.rows())
         val roiRect = CvRect(
             roiLeft,
             roiTop,
-            table.bounds.width().coerceAtMost(rgba.cols() - roiLeft).coerceAtLeast(1),
-            table.bounds.height().coerceAtMost(rgba.rows() - roiTop).coerceAtLeast(1)
+            roiRight - roiLeft,
+            roiBottom - roiTop
         )
         val roi = rgba.submat(roiRect)
         try {
@@ -30,11 +33,11 @@ class BallDetectionEngine {
             Imgproc.cvtColor(roi, hsv, Imgproc.COLOR_RGBA2RGB)
             Imgproc.cvtColor(hsv, hsv, Imgproc.COLOR_RGB2HSV)
             Imgproc.GaussianBlur(gray, gray, Size(kernelSize.toDouble(), kernelSize.toDouble()), 1.4)
-            val minRadius = (table.ballRadiusPx * 0.60).toInt().coerceAtLeast(3)
-            val maxRadius = (table.ballRadiusPx * 1.65).toInt().coerceAtLeast(minRadius + 1)
+            val minRadius = (table.ballRadiusPx * 0.72).toInt().coerceAtLeast(3)
+            val maxRadius = (table.ballRadiusPx * 1.35).toInt().coerceAtLeast(minRadius + 1)
             Imgproc.HoughCircles(
                 gray, circles, Imgproc.HOUGH_GRADIENT, 1.15,
-                table.ballRadiusPx * 1.8, 105.0, 19.0, minRadius, maxRadius
+                table.ballRadiusPx * 1.65, 105.0, 24.0, minRadius, maxRadius
             )
             val result = mutableListOf<DetectedBall>()
             for (i in 0 until circles.cols()) {
@@ -45,17 +48,27 @@ class BallDetectionEngine {
                 val radius = values[2]
                 val globalX = localX + roiRect.x
                 val globalY = localY + roiRect.y
+                if (globalX < table.bounds.left + table.ballRadiusPx * 0.9 ||
+                    globalX > table.bounds.right - table.ballRadiusPx * 0.9 ||
+                    globalY < table.bounds.top + table.ballRadiusPx * 0.9 ||
+                    globalY > table.bounds.bottom - table.ballRadiusPx * 0.9) continue
+                if (radius / table.ballRadiusPx !in 0.72..1.35) continue
                 val profile = inspectCircle(hsv, localX, localY, radius)
-                if (profile == null || profile.validFraction < 0.56) continue
+                if (profile == null || !BallCandidateRules.isPlausibleAppearance(
+                        profile.validFraction, profile.clothFraction, profile.whiteFraction,
+                        profile.blackFraction, profile.hueSamples.toDouble() / profile.totalSamples
+                    )) continue
                 if (result.any { (it.position.x * table.bounds.width() - (globalX - table.bounds.left)).let { dx ->
                         val dy = it.position.y * table.bounds.height() - (globalY - table.bounds.top)
-                        kotlin.math.hypot(dx, dy) < radius * 1.15
+                        kotlin.math.hypot(dx, dy) < maxOf(radius, it.radius * table.bounds.width()) * 1.35
                     } }) continue
 
                 val identity = classify(profile)
                 val circularityScore = (1.0 - kotlin.math.abs(radius - table.ballRadiusPx) / table.ballRadiusPx).coerceIn(0.0, 1.0)
-                val confidence = (0.30 + 0.30 * profile.validFraction + 0.20 * (1.0 - profile.clothFraction) +
-                    0.20 * circularityScore).coerceIn(0.0, 0.92)
+                val appearanceScore = maxOf(profile.whiteFraction, profile.blackFraction,
+                    profile.hueSamples.toDouble() / profile.totalSamples).coerceIn(0.0, 1.0)
+                val confidence = (0.18 + 0.25 * profile.validFraction + 0.22 * (1.0 - profile.clothFraction) +
+                    0.15 * circularityScore + 0.20 * appearanceScore).coerceIn(0.0, 0.96)
                 result += DetectedBall(
                     position = Vec2((globalX - table.bounds.left) / table.bounds.width().coerceAtLeast(1),
                         (globalY - table.bounds.top) / table.bounds.height().coerceAtLeast(1)),
@@ -65,7 +78,9 @@ class BallDetectionEngine {
                     number = identity.second
                 )
             }
-            return result.sortedByDescending { it.confidence }.take(16)
+            // Keep every ball-like candidate after geometric, appearance and duplicate rejection.
+            // LiveAnalysisEngine rejects an overfull scene with an explicit reason instead of truncating it.
+            return result.sortedByDescending { it.confidence }
         } finally {
             roi.release()
             gray.release()
@@ -80,7 +95,8 @@ class BallDetectionEngine {
         val whiteFraction: Double,
         val blackFraction: Double,
         val hueCounts: IntArray,
-        val hueSamples: Int
+        val hueSamples: Int,
+        val totalSamples: Int
     )
 
     private fun inspectCircle(hsv: Mat, cx: Double, cy: Double, radius: Double): CircleProfile? {
@@ -117,12 +133,13 @@ class BallDetectionEngine {
         }
         if (total == 0) return null
         return CircleProfile(
-            valid.toDouble() / total,
-            cloth.toDouble() / total,
-            white.toDouble() / total,
-            black.toDouble() / total,
-            bins,
-            hueSamples
+            validFraction = valid.toDouble() / total,
+            clothFraction = cloth.toDouble() / total,
+            whiteFraction = white.toDouble() / total,
+            blackFraction = black.toDouble() / total,
+            hueCounts = bins,
+            hueSamples = hueSamples,
+            totalSamples = total
         )
     }
 
@@ -145,4 +162,19 @@ class BallDetectionEngine {
         val kind = if (stripe) BallKind.STRIPED else BallKind.SOLID
         return kind to number
     }
+}
+
+internal object BallCandidateRules {
+    fun isPlausibleAppearance(
+        validFraction: Double,
+        clothFraction: Double,
+        whiteFraction: Double,
+        blackFraction: Double,
+        saturatedFraction: Double
+    ): Boolean {
+        if (validFraction < 0.68 || clothFraction > 0.34) return false
+        return whiteFraction >= 0.24 || blackFraction >= 0.42 || saturatedFraction >= 0.22
+    }
+
+    fun isReliableFrameCount(count: Int): Boolean = count in 1..16
 }

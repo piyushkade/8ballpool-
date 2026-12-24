@@ -32,6 +32,7 @@ class DebugDataRecorder internal constructor(private val root: File) {
         densityDpi: Int
     ): String = buildString {
         appendLine("frameElapsedMs=${analysis.capturedAtMillis}")
+        appendLine("ballCandidates=${analysis.detectedCandidateCount} validatedTracks=${analysis.balls.size}")
         appendLine("captureImage=${transform.sourceWidth}x${transform.sourceHeight} display=${transform.displayWidth}x${transform.displayHeight} densityDpi=$densityDpi")
         appendLine("overlayOrigin=${transform.overlayOriginX},${transform.overlayOriginY} scale=${number(transform.scaleX)},${number(transform.scaleY)}")
         val table = analysis.table
@@ -50,8 +51,11 @@ class DebugDataRecorder internal constructor(private val root: File) {
                 )
             }
             analysis.aim?.let { aim ->
-                appendLine("AIM tableNorm=${number(aim.direction.x)},${number(aim.direction.y)} confidence=${number(aim.confidence)} guideTargetId=${aim.targetBallId ?: "none"}")
+                appendLine("AIM tableWorldUnit=${number(aim.direction.x)},${number(aim.direction.y)} magnitude=${number(aim.direction.length())} confidence=${number(aim.confidence)} guideTargetId=${aim.targetBallId ?: "none"}")
             } ?: appendLine("AIM: not detected")
+            analysis.power?.let { power ->
+                appendLine("POWER percent=${number(power.percentage)} confidence=${number(power.confidence)} initialSpeedWidthsPerSecond=${number(power.initialSpeedWidthsPerSecond)} calibration=${power.calibrationId}")
+            } ?: appendLine("POWER NOT DETECTED; no power-derived travel/stopping path was calculated")
             val prediction = analysis.prediction
             appendLine("TARGET id=${prediction?.objectBallId ?: "none"} prediction=${prediction != null}")
             prediction?.ghostBallPoint?.let { appendLine("GHOST ${coordinateText(it, table, transform)}") }
@@ -99,11 +103,14 @@ class DebugDataRecorder internal constructor(private val root: File) {
             append("\"coordinateTransform\":{\"scaleX\":${number(transform.scaleX)},\"scaleY\":${number(transform.scaleY)},")
             append("\"overlayOriginX\":${transform.overlayOriginX},\"overlayOriginY\":${transform.overlayOriginY}},")
             append("\"table\":${tableJson(table, transform)},")
-            append("\"ballCount\":${analysis.balls.size},\"balls\":[")
+            append("\"detectedCandidateCount\":${analysis.detectedCandidateCount},\"ballCount\":${analysis.balls.size},\"balls\":[")
             append(analysis.balls.joinToString(",") { ballJson(it, table, transform) })
             append("],\"cueBall\":${cueBall?.let { ballJson(it, table, transform) } ?: "null"},")
             append("\"aim\":${analysis.aim?.let {
                 "{\"direction\":${vecJson(it.direction)},\"confidence\":${number(it.confidence)},\"targetBallId\":${it.targetBallId ?: "null"}}"
+            } ?: "null"},")
+            append("\"shotPower\":${analysis.power?.let {
+                "{\"percentage\":${number(it.percentage)},\"confidence\":${number(it.confidence)},\"initialSpeedWidthsPerSecond\":${number(it.initialSpeedWidthsPerSecond)},\"calibrationId\":${quote(it.calibrationId)}}"
             } ?: "null"},")
             append("\"prediction\":${prediction?.let { predictionJson(it, table, transform) } ?: "null"},")
             append("\"physics\":{\"initialSpeedWidthsPerSecond\":${number(physics.initialSpeedWidthsPerSecond)},")
@@ -111,6 +118,7 @@ class DebugDataRecorder internal constructor(private val root: File) {
             append("\"cushionRestitution\":${number(physics.cushionRestitution)},\"maxCushionContacts\":${physics.maxCushionContacts},")
             append("\"timeStepSeconds\":${number(physics.timeStep)},\"maxSimulationSeconds\":${number(physics.maxSimulationSeconds)}},")
             append("\"diagnostics\":{\"tableDetected\":${table != null},\"cueBallDetected\":${cueBall != null},")
+            append("\"detectedCandidateCount\":${analysis.detectedCandidateCount},\"validatedTrackCount\":${analysis.balls.size},")
             append("\"cueDirectionDetected\":${analysis.aim != null},\"targetBallSelected\":${prediction?.objectBallId != null},")
             append("\"predictionCalculated\":${prediction != null},\"cueInitialPathPoints\":${prediction?.cueInitialPath?.points?.size ?: 0},")
             append("\"cueAfterPathPoints\":${prediction?.cueAfterPath?.points?.size ?: 0},\"objectPathPoints\":${prediction?.objectPath?.points?.size ?: 0},")
@@ -141,6 +149,23 @@ class DebugDataRecorder internal constructor(private val root: File) {
             updateSummary("Recorded $frameCount structured frames. Selected diagnostic screenshots: $screenshotCount.")
         }
         return frameId
+    }
+
+    @Synchronized
+    fun recordRenderReport(report: OverlayRenderReport) {
+        val directory = ensureSession()
+        appendLine(File(directory, "render_diagnostics.jsonl"), buildString {
+            append("{\"captureElapsedMs\":${report.capturedAtMillis},\"tableAvailable\":${report.tableAvailable},")
+            append("\"cueBallId\":${report.cueBallId ?: "null"},\"aimMagnitude\":${report.aimMagnitude?.let(::number) ?: "null"},")
+            append("\"targetBallId\":${report.targetBallId ?: "null"},")
+            append("\"cueInitial\":${renderPathJson(report.cueInitial)},\"objectBall\":${renderPathJson(report.objectBall)},")
+            append("\"cueAfter\":${renderPathJson(report.cueAfter)},\"testLine\":${renderPathJson(report.testLine)},")
+            append("\"testLineEnabled\":${report.testLineEnabled},")
+            append("\"powerPercentage\":${report.powerPercentage?.let(::number) ?: "null"},")
+            append("\"powerConfidence\":${report.powerConfidence?.let(::number) ?: "null"},")
+            append("\"powerSpeedWidthsPerSecond\":${report.powerSpeedWidthsPerSecond?.let(::number) ?: "null"},")
+            append("\"message\":${quote(report.message)}}")
+        })
     }
 
     @Synchronized
@@ -299,6 +324,7 @@ class DebugDataRecorder internal constructor(private val root: File) {
                 "frames.jsonl contains capture geometry, detections, aim, prediction paths, physics parameters and status.\n" +
                 "balls.csv contains one observed/tracked ball row per recorded frame.\n" +
                 "trajectories.csv contains calculated path points, not ground-truth movement.\n" +
+                "render_diagnostics.jsonl records mapped points, Canvas path calls, visible points, and the selected test-line state.\n" +
                 "actual_outcomes.csv is a blank template for later manually observed/calibration outcomes.\n" +
                 "PNG screenshots are created only after SAVE DEBUG DATA is requested. No files are uploaded automatically.\n"
         )
@@ -326,6 +352,8 @@ class DebugDataRecorder internal constructor(private val root: File) {
     }
 
     private fun vecJson(vector: Vec2) = "{\"x\":${number(vector.x)},\"y\":${number(vector.y)}}"
+    private fun renderPathJson(path: PathRenderReport) =
+        "{\"inputPointCount\":${path.inputPointCount},\"canvasCallMade\":${path.canvasCallMade},\"visiblePointCount\":${path.visiblePointCount}}"
     private fun number(value: Double): String = if (value.isFinite()) String.format(Locale.US, "%.8f", value) else "null"
     private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
         .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""

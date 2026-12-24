@@ -93,6 +93,13 @@ class OverlayService : Service(), ComponentCallbacks2 {
                 renderer?.debugEnabled = enabled
                 return START_NOT_STICKY
             }
+            ACTION_SET_TEST_LINE -> {
+                val enabled = intent.getBooleanExtra(EXTRA_TEST_LINE_ENABLED, false)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_TEST_LINE, enabled).apply()
+                renderer?.overlayTestLineEnabled = enabled
+                publishStatus(if (enabled) "Independent overlay test line enabled; it is not a prediction." else "Overlay test line disabled.")
+                return START_NOT_STICKY
+            }
             ACTION_SET_RECORDING -> {
                 debugRecordingEnabled = intent.getBooleanExtra(EXTRA_RECORD_DEBUG, false)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -206,6 +213,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
         windowManager.addView(layer, layerParams)
         renderer = layer
         layer.debugEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_DEBUG, false)
+        layer.overlayTestLineEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_TEST_LINE, false)
+        layer.onRenderReport = { report -> worker.post { debugRecorder.recordRenderReport(report) } }
         layer.visibility = if (activityVisible) View.INVISIBLE else View.VISIBLE
 
         val chip = TextView(this).apply {
@@ -384,7 +393,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
                     displayWidth = displayWidth,
                     displayHeight = displayHeight,
                     sourceOffsetX = captured.crop.left,
-                    sourceOffsetY = captured.crop.top
+                    sourceOffsetY = captured.crop.top,
+                    recordRenderDiagnostics = recordThisFrame
                 )
                 if (now - lastCoordinateSaveAt >= COORDINATE_SAVE_INTERVAL_MS) {
                     lastCoordinateSaveAt = now
@@ -594,12 +604,14 @@ class OverlayService : Service(), ComponentCallbacks2 {
         const val ACTION_ACTIVITY_VISIBLE = "com.practice.pooloverlay.action.ACTIVITY_VISIBLE"
         const val ACTION_ACTIVITY_HIDDEN = "com.practice.pooloverlay.action.ACTIVITY_HIDDEN"
         const val ACTION_SET_DEBUG = "com.practice.pooloverlay.action.SET_DEBUG"
+        const val ACTION_SET_TEST_LINE = "com.practice.pooloverlay.action.SET_TEST_LINE"
         const val ACTION_SET_RECORDING = "com.practice.pooloverlay.action.SET_RECORDING"
         const val ACTION_SAVE_DEBUG_DATA = "com.practice.pooloverlay.action.SAVE_DEBUG_DATA"
         const val ACTION_EXPORT_DEBUG_DATA = "com.practice.pooloverlay.action.EXPORT_DEBUG_DATA"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_DEBUG_ENABLED = "debug_enabled"
+        const val EXTRA_TEST_LINE_ENABLED = "test_line_enabled"
         const val EXTRA_RECORD_DEBUG = "record_debug"
         const val EXTRA_EXPORT_URI = "export_uri"
         const val EXTRA_STATUS = "status"
@@ -609,6 +621,7 @@ class OverlayService : Service(), ComponentCallbacks2 {
         const val PREF_RUNNING = "running"
         const val PREF_PREVIEW_PATH = "preview_path"
         const val PREF_DEBUG = "alignment_debug"
+        const val PREF_TEST_LINE = "overlay_test_line"
         const val PREF_RECORD_DEBUG = "record_debug_data"
         const val PREF_COORDINATES = "latest_coordinates"
         private const val CHANNEL_ID = "pool_capture"

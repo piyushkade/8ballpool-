@@ -144,6 +144,59 @@ class PoolPhysicsEngineTest {
         assertNull(prediction)
     }
 
+    @Test fun rejectsLoggedTablePixelDirectionAsAnUnnormalizedPhysicsVector() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            PhysicsBall(1, Vec2(0.2, 0.5), 0.02),
+            listOf(PhysicsBall(2, Vec2(0.5, 0.5), 0.02)),
+            table(), Vec2(-0.00121135, -0.00214743), aimConfidence = 0.87
+        )
+        assertNull(prediction)
+    }
+
+    @Test fun unknownPowerKeepsOnlyCollisionGeometryAndDoesNotInventTravelDistance() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            cueBall = PhysicsBall(1, Vec2(0.2, 0.5), 0.02, 0.9, BallKind.CUE),
+            objectBalls = listOf(PhysicsBall(2, Vec2(0.5, 0.5), 0.02, 0.9, BallKind.SOLID)),
+            table = table(), aimDirection = Vec2(1.0, 0.0), aimConfidence = 0.9,
+            initialSpeedWidthsPerSecond = null
+        )
+        assertNotNull(prediction)
+        assertEquals(2, prediction!!.cueInitialPath.points.size)
+        assertNotNull(prediction.collisionPoint)
+        assertNull(prediction.objectPath)
+        assertNull(prediction.cueAfterPath)
+        assertTrue(prediction.warning!!.contains("POWER NOT DETECTED"))
+    }
+
+    @Test fun physicsRejectsASelectedTargetShadowedByANearerBallInsteadOfSwitching() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            cueBall = PhysicsBall(1, Vec2(0.2, 0.5), 0.02, 0.9, BallKind.CUE),
+            objectBalls = listOf(
+                PhysicsBall(77, Vec2(0.48, 0.5), 0.02, 0.9, BallKind.SOLID),
+                PhysicsBall(54, Vec2(0.32, 0.5), 0.02, 0.9, BallKind.STRIPED)
+            ),
+            table = table(), aimDirection = Vec2(1.0, 0.0), aimConfidence = 0.9,
+            expectedTargetId = 77
+        )
+
+        assertNotNull(prediction)
+        assertNull(prediction!!.objectBallId)
+        assertEquals(1, prediction.cueInitialPath.points.size)
+        assertTrue(prediction.warning!!.contains("shadowed by nearer ball 54"))
+    }
+
+    @Test fun missingSelectedTargetDoesNotSilentlySwitchToAnotherBall() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            cueBall = PhysicsBall(1, Vec2(0.2, 0.5), 0.02),
+            objectBalls = listOf(PhysicsBall(54, Vec2(0.4, 0.5), 0.02)),
+            table = table(), aimDirection = Vec2(1.0, 0.0), aimConfidence = 0.9,
+            expectedTargetId = 77
+        )
+        assertNotNull(prediction)
+        assertNull(prediction!!.objectBallId)
+        assertTrue(prediction.warning!!.contains("switching was suppressed"))
+    }
+
     @Test fun cushionContactsNeverExceedConfiguredMaximum() {
         val path = PoolPhysicsEngine(PhysicsConfig(maxCushionContacts = 3, rollingDeceleration = 0.001))
             .simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.8), 8.0, 0.02, table())

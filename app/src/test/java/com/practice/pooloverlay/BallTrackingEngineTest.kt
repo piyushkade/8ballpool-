@@ -34,4 +34,15 @@ class BallTrackingEngineTest {
         val result = tracker.update(emptyList(), 1300L)
         assertTrue(result.isEmpty())
     }
+
+    @Test fun missedObservationIsNotReportedAsACurrentBall() {
+        val tracker = BallTrackingEngine()
+        val first = tracker.update(listOf(DetectedBall(Vec2(0.2, 0.4), 0.02, 0.9, BallKind.CUE)), 1000L)
+        val missing = tracker.update(emptyList(), 1180L)
+        val reacquired = tracker.update(listOf(DetectedBall(Vec2(0.205, 0.4), 0.02, 0.9, BallKind.CUE)), 1360L)
+
+        assertEquals(1, first.size)
+        assertTrue(missing.isEmpty())
+        assertEquals(first.single().id, reacquired.single().id)
+    }
 }

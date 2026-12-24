@@ -50,6 +50,30 @@ class DebugDataRecorderTest {
                 File(session, "actual_outcomes.csv").readText()
             )
             assertTrue(File(session, "trajectories.csv").readText().contains("cue_initial,0,0.20000000,0.30000000"))
+            recorder.recordRenderReport(
+                OverlayRenderReport(
+                    capturedAtMillis = 1234L,
+                    tableAvailable = false,
+                    cueBallId = null,
+                    aimMagnitude = null,
+                    targetBallId = null,
+                    cueInitial = PathRenderReport(2, true, 0),
+                    objectBall = PathRenderReport(0, false, 0),
+                    cueAfter = PathRenderReport(0, false, 0),
+                    testLine = PathRenderReport(2, true, 2),
+                    testLineEnabled = true,
+                    powerPercentage = null,
+                    powerConfidence = null,
+                    powerSpeedWidthsPerSecond = null,
+                    message = "Path clipped"
+                )
+            )
+            val renderReport = File(session, "render_diagnostics.jsonl").readText()
+            assertTrue(renderReport.contains("\"canvasCallMade\":true"))
+            assertTrue(renderReport.contains("\"visiblePointCount\":0"))
+            assertTrue(renderReport.contains("\"testLineEnabled\":true"))
+            assertTrue(renderReport.contains("\"powerPercentage\":null"))
+            assertTrue(File(session, "frames.jsonl").readText().contains("\"shotPower\":null"))
 
             val archive = ByteArrayOutputStream()
             assertTrue(recorder.exportTo(archive) > 0)

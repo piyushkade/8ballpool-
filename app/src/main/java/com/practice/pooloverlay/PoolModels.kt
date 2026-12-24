@@ -58,6 +58,20 @@ data class AimEstimate(
     val targetBallId: Int? = null
 )
 
+data class ShotPowerEstimate(
+    val percentage: Double,
+    val confidence: Double,
+    val initialSpeedWidthsPerSecond: Double,
+    val calibrationId: String
+) {
+    init {
+        require(percentage in 0.0..100.0)
+        require(confidence in 0.0..1.0)
+        require(initialSpeedWidthsPerSecond > 0.0 && initialSpeedWidthsPerSecond.isFinite())
+        require(calibrationId.isNotBlank())
+    }
+}
+
 data class TrajectoryPath(
     val points: List<Vec2>,
     val cushionContacts: List<Vec2> = emptyList(),
@@ -83,5 +97,30 @@ data class FrameAnalysis(
     val aim: AimEstimate?,
     val prediction: ShotPrediction?,
     val status: String,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val detectedCandidateCount: Int = balls.size,
+    val power: ShotPowerEstimate? = null
+)
+
+data class PathRenderReport(
+    val inputPointCount: Int,
+    val canvasCallMade: Boolean,
+    val visiblePointCount: Int
+)
+
+data class OverlayRenderReport(
+    val capturedAtMillis: Long,
+    val tableAvailable: Boolean,
+    val cueBallId: Int?,
+    val aimMagnitude: Double?,
+    val targetBallId: Int?,
+    val cueInitial: PathRenderReport,
+    val objectBall: PathRenderReport,
+    val cueAfter: PathRenderReport,
+    val testLine: PathRenderReport,
+    val testLineEnabled: Boolean,
+    val powerPercentage: Double?,
+    val powerConfidence: Double?,
+    val powerSpeedWidthsPerSecond: Double?,
+    val message: String
 )

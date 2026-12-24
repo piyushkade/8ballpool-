@@ -139,6 +139,14 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, enabled -> setAlignmentDebugEnabled(enabled) }
         }, matchWidth())
 
+        val testLineEnabled = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_TEST_LINE, false)
+        page.addView(CheckBox(this).apply {
+            text = "Show independent OVERLAY TEST LINE (not a prediction)"
+            isChecked = testLineEnabled
+            setOnCheckedChangeListener { _, enabled -> setOverlayTestLineEnabled(enabled) }
+        }, matchWidth())
+
         val recordDebug = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
             .getBoolean(OverlayService.PREF_RECORD_DEBUG, false)
         page.addView(CheckBox(this).apply {
@@ -276,6 +284,20 @@ class MainActivity : Activity() {
                 putExtra(OverlayService.EXTRA_DEBUG_ENABLED, enabled)
             })
         }
+    }
+
+    private fun setOverlayTestLineEnabled(enabled: Boolean) {
+        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(OverlayService.PREF_TEST_LINE, enabled).apply()
+        val running = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (running) {
+            startService(Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_SET_TEST_LINE
+                putExtra(OverlayService.EXTRA_TEST_LINE_ENABLED, enabled)
+            })
+        }
+        renderStatus(if (enabled) "Independent dashed test line enabled; it does not use balls or physics." else "Overlay test line disabled.")
     }
 
     private fun setDebugRecordingEnabled(enabled: Boolean) {

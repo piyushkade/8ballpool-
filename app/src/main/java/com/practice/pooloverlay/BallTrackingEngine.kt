@@ -4,7 +4,7 @@ import kotlin.math.hypot
 
 /** Stable nearest-neighbour tracks with bounded smoothing; observations remain the source of truth. */
 class BallTrackingEngine(
-    private val maxMissedFrames: Int = 8,
+    private val maxMissedFrames: Int = 2,
     private val smoothing: Double = 0.65
 ) {
     private data class Track(
@@ -29,8 +29,16 @@ class BallTrackingEngine(
         for (observation in observations.sortedByDescending { it.confidence }) {
             val candidate = tracks.asSequence()
                 .filter { it !in matched }
-                .map { it to hypot(it.position.x - observation.position.x, it.position.y - observation.position.y) }
-                .filter { (track, distance) -> distance <= maxOf(track.radius, observation.radius) * 3.5 }
+                .filter { track ->
+                    observation.kind == BallKind.UNKNOWN || track.kind == BallKind.UNKNOWN ||
+                        (observation.kind == BallKind.CUE) == (track.kind == BallKind.CUE)
+                }
+                .map { track ->
+                    val elapsedSeconds = ((timestampMillis - track.lastSeen).coerceAtLeast(1) / 1000.0)
+                    val predicted = track.position + track.velocity * elapsedSeconds
+                    track to hypot(predicted.x - observation.position.x, predicted.y - observation.position.y)
+                }
+                .filter { (track, distance) -> distance <= maxOf(track.radius, observation.radius) * 2.6 }
                 .minByOrNull { it.second }
             if (candidate == null) {
                 val created = Track(
@@ -58,7 +66,9 @@ class BallTrackingEngine(
         }
         for (track in tracks) if (track !in matched && track.lastSeen < timestampMillis) track.missed += 1
         tracks.removeAll { it.missed > maxMissedFrames }
-        return tracks.map {
+        // A missed detection is not a current observation. Keep the short-lived internal
+        // track for ID recovery, but never expose it as a detected ball this frame.
+        return tracks.filter { it in matched }.map {
             TrackedBall(it.id, it.position, it.radius, it.confidence, it.kind, it.number, it.velocity, it.age)
         }
     }
