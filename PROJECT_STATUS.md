@@ -30,12 +30,11 @@
 - Command: `gradle --no-daemon testDebugUnitTest assembleDebug` — `BUILD SUCCESSFUL` in 55 seconds.
 - Unit tests: 19 passed (14 physics, 3 tracking, 2 coordinate transform); 0 failures and 0 errors.
 - Toolchain: JDK 17, Gradle 8.13, Android SDK 35, OpenCV 4.9.0.
-- This build includes the coordinate/physics fixes, diagnostics, and app version 6.1. A GitHub Actions run for the updated commit is pending.
+- This build includes the coordinate/physics fixes, diagnostics, and app version 6.1.
+- GitHub Actions run #14 on commit `382d4d301f4b3ca6c3e7a35f1bcb1dad6e99c984` passed and uploaded `pool-live-trainer-debug`.
 
 ## Exact next steps
 
-1. Commit and push the tested V6.1 code and status update to `main`.
-2. Confirm GitHub Actions passes and uploads the V6.1 APK.
-3. Copy the version 6.1 APK and complete source archive into `outputs/`.
-4. Install on iQOO 12; enable alignment diagnostics and verify capture/overlay mapping, table and ball centers, cue/object paths, and every visible cushion contact.
-5. If uploaded, replay the actual gameplay video and tune detection against its real frames rather than synthetic assumptions.
+1. Install the version 6.1 APK on iQOO 12 and grant overlay and screen-capture permissions.
+2. Enable alignment diagnostics and verify capture/overlay mapping, table and ball centers, cue/object paths, and every visible cushion contact against actual gameplay.
+3. If the 27-second video is uploaded, replay it and tune detection against its real frames rather than synthetic assumptions.
