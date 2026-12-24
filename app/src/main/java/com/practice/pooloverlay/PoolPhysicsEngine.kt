@@ -34,7 +34,7 @@ data class PhysicsConfig(
 
 data class CollisionVelocities(val first: Vec2, val second: Vec2, val impulse: Double)
 
-class PoolPhysicsEngine(private val config: PhysicsConfig = PhysicsConfig()) {
+class PoolPhysicsEngine(val config: PhysicsConfig = PhysicsConfig()) {
     fun ghostBallPosition(target: Vec2, pocket: Vec2, radius: Double, aspectRatio: Double): Vec2? {
         val direction = (toWorld(pocket, aspectRatio) - toWorld(target, aspectRatio)).normalized() ?: return null
         val ghost = toWorld(target, aspectRatio) - direction * (2.0 * radius)

@@ -2,6 +2,8 @@ package com.practice.pooloverlay
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -25,6 +27,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var preview: ImageView
+    private lateinit var debugRecorder: DebugDataRecorder
     private var receiverRegistered = false
     private var waitingForOverlaySettings = false
 
@@ -42,6 +45,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        debugRecorder = DebugDataRecorder(this)
         buildScreen()
         renderStatus("Overlay stopped.")
         restorePreview()
@@ -135,6 +139,27 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, enabled -> setAlignmentDebugEnabled(enabled) }
         }, matchWidth())
 
+        val recordDebug = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RECORD_DEBUG, false)
+        page.addView(CheckBox(this).apply {
+            text = "Record structured debug data (no screenshots)"
+            isChecked = recordDebug
+            setOnCheckedChangeListener { _, enabled -> setDebugRecordingEnabled(enabled) }
+        }, matchWidth())
+
+        page.addView(Button(this).apply {
+            text = "SAVE DEBUG DATA"
+            setOnClickListener { requestDebugFrameSave() }
+        }, matchWidth())
+        page.addView(Button(this).apply {
+            text = "Copy latest coordinates"
+            setOnClickListener { copyLatestCoordinates() }
+        }, matchWidth())
+        page.addView(Button(this).apply {
+            text = "Export debug ZIP"
+            setOnClickListener { chooseDebugExportDestination() }
+        }, matchWidth())
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -214,6 +239,11 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform MediaProjection consent result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_EXPORT) {
+            if (resultCode == RESULT_OK && data?.data != null) exportDebugData(data.data!!)
+            else renderStatus("Debug ZIP export was cancelled.")
+            return
+        }
         if (requestCode != REQUEST_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
             renderStatus("Screen capture was not approved. The overlay was not started.")
@@ -248,6 +278,76 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun setDebugRecordingEnabled(enabled: Boolean) {
+        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(OverlayService.PREF_RECORD_DEBUG, enabled).apply()
+        val running = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (running) {
+            startService(Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_SET_RECORDING
+                putExtra(OverlayService.EXTRA_RECORD_DEBUG, enabled)
+            })
+        }
+        renderStatus(if (enabled) "Structured debug recording enabled. Screenshots remain off unless SAVE DEBUG DATA is pressed." else "Structured debug recording paused.")
+    }
+
+    private fun requestDebugFrameSave() {
+        val running = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (!running) {
+            renderStatus("Start screen capture before saving a debug frame.")
+            return
+        }
+        startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_SAVE_DEBUG_DATA))
+        renderStatus("Saving the next analyzed frame and one annotated screenshot locally.")
+    }
+
+    private fun copyLatestCoordinates() {
+        val coordinates = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getString(OverlayService.PREF_COORDINATES, null)
+        if (coordinates.isNullOrBlank()) {
+            renderStatus("No analyzed frame coordinates are available yet.")
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Pool Live Trainer coordinates", coordinates))
+        renderStatus("Latest raw and normalized coordinates copied to clipboard.")
+    }
+
+    private fun chooseDebugExportDestination() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "PoolLiveTrainer-debug-data.zip")
+        }
+        startActivityForResult(intent, REQUEST_EXPORT)
+    }
+
+    private fun exportDebugData(destination: Uri) {
+        val running = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (running) {
+            startService(Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_EXPORT_DEBUG_DATA
+                putExtra(OverlayService.EXTRA_EXPORT_URI, destination)
+            })
+            renderStatus("Exporting local debug data to the selected ZIP…")
+            return
+        }
+        renderStatus("Exporting local debug data…")
+        Thread {
+            try {
+                val output = contentResolver.openOutputStream(destination)
+                    ?: error("Could not open the selected ZIP destination.")
+                val count = debugRecorder.exportTo(output)
+                runOnUiThread { renderStatus("Exported $count local debug files. Nothing was uploaded.") }
+            } catch (error: Exception) {
+                runOnUiThread { renderStatus("Debug export failed: ${error.message ?: error.javaClass.simpleName}") }
+            }
+        }.start()
+    }
+
     private fun sendVisibilityAction(action: String) {
         val isRunning = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
             .getBoolean(OverlayService.PREF_RUNNING, false)
@@ -279,5 +379,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_CAPTURE = 401
+        private const val REQUEST_EXPORT = 402
     }
 }

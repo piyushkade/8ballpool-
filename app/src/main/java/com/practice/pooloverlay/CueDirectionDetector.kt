@@ -77,7 +77,12 @@ class CueDirectionDetector {
             }
             val chosen = best ?: return null
             if (chosen.target == null || chosen.score < 0.33) return null
-            return AimEstimate(chosen.direction, chosen.score, "screen guide aligned to ball ${chosen.target}")
+            return AimEstimate(
+                chosen.direction,
+                chosen.score,
+                "screen guide aligned to ball ${chosen.target}",
+                chosen.target
+            )
         } finally {
             roi.release()
             hsv.release()

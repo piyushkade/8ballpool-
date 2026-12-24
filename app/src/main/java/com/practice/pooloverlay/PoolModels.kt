@@ -51,7 +51,12 @@ data class TrackedBall(
     val ageFrames: Int
 )
 
-data class AimEstimate(val direction: Vec2, val confidence: Double, val source: String)
+data class AimEstimate(
+    val direction: Vec2,
+    val confidence: Double,
+    val source: String,
+    val targetBallId: Int? = null
+)
 
 data class TrajectoryPath(
     val points: List<Vec2>,

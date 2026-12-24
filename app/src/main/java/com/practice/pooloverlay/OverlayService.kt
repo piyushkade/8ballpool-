@@ -19,6 +19,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -43,21 +44,29 @@ class OverlayService : Service(), ComponentCallbacks2 {
     private var imageReader: ImageReader? = null
     private var renderer: PredictionRenderer? = null
     private var bubble: TextView? = null
+    private var saveDataButton: TextView? = null
+    private lateinit var debugRecorder: DebugDataRecorder
     private var analysisEnabled = true
     @Volatile private var activityVisible = true
+    @Volatile private var debugRecordingEnabled = false
+    @Volatile private var saveNextDebugFrame = false
     private var lastAnalysisAt = 0L
     private var lastPreviewAt = 0L
     private var lastStatusAt = 0L
+    private var lastCoordinateSaveAt = 0L
     private var previewPath: String? = null
     private var stopped = false
     @Volatile private var captureDisplayWidth = 0
     @Volatile private var captureDisplayHeight = 0
+    @Volatile private var captureDensityDpi = 0
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         workerThread = HandlerThread("PoolLiveTrainerVision").apply { start() }
         worker = Handler(workerThread.looper)
+        debugRecorder = DebugDataRecorder(this)
+        debugRecordingEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_RECORD_DEBUG, false)
         registerComponentCallbacks(this)
         createNotificationChannel()
     }
@@ -82,6 +91,38 @@ class OverlayService : Service(), ComponentCallbacks2 {
                 val enabled = intent.getBooleanExtra(EXTRA_DEBUG_ENABLED, false)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_DEBUG, enabled).apply()
                 renderer?.debugEnabled = enabled
+                return START_NOT_STICKY
+            }
+            ACTION_SET_RECORDING -> {
+                debugRecordingEnabled = intent.getBooleanExtra(EXTRA_RECORD_DEBUG, false)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(PREF_RECORD_DEBUG, debugRecordingEnabled).apply()
+                publishStatus(if (debugRecordingEnabled) "Structured debug data recording enabled locally." else "Structured debug data recording paused.")
+                return START_NOT_STICKY
+            }
+            ACTION_SAVE_DEBUG_DATA -> {
+                requestSaveDebugData()
+                return START_NOT_STICKY
+            }
+            ACTION_EXPORT_DEBUG_DATA -> {
+                val uri = getExportUri(intent)
+                if (uri == null) {
+                    publishStatus("Debug export destination was not provided.")
+                    return START_NOT_STICKY
+                }
+                val shouldStopAfterExport = projection == null
+                worker.post {
+                    try {
+                        val output = contentResolver.openOutputStream(uri)
+                            ?: error("Android could not open the selected ZIP destination.")
+                        val count = debugRecorder.exportTo(output)
+                        publishStatus("Exported $count local debug files to the selected ZIP.")
+                    } catch (error: Exception) {
+                        publishStatus("Debug export failed: ${error.message ?: error.javaClass.simpleName}")
+                    } finally {
+                        if (shouldStopAfterExport) stopSelf()
+                    }
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -125,6 +166,13 @@ class OverlayService : Service(), ComponentCallbacks2 {
     } else {
         @Suppress("DEPRECATION")
         intent.getParcelableExtra(EXTRA_RESULT_DATA)
+    }
+
+    private fun getExportUri(intent: Intent): Uri? = if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableExtra(EXTRA_EXPORT_URI, Uri::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableExtra(EXTRA_EXPORT_URI)
     }
 
     private fun startForegroundCompat() {
@@ -183,6 +231,45 @@ class OverlayService : Service(), ComponentCallbacks2 {
         chip.setOnTouchListener(BubbleTouchListener(chip, bubbleParams))
         windowManager.addView(chip, bubbleParams)
         bubble = chip
+
+        val saveChip = TextView(this).apply {
+            text = "SAVE DATA"
+            textSize = 10f
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(android.graphics.Color.rgb(89, 54, 150))
+                setStroke(dp(1), android.graphics.Color.WHITE)
+            }
+            elevation = dp(6).toFloat()
+            contentDescription = "Save one structured debug frame and annotated screenshot locally."
+            setOnClickListener { requestSaveDebugData() }
+        }
+        val saveParams = WindowManager.LayoutParams(
+            dp(82), dp(38), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(18)
+            y = dp(216)
+            title = "Pool Live Trainer save debug data button"
+        }
+        windowManager.addView(saveChip, saveParams)
+        saveDataButton = saveChip
+    }
+
+    private fun requestSaveDebugData() {
+        if (projection == null) {
+            publishStatus("Start screen capture before saving debug data.")
+            return
+        }
+        saveNextDebugFrame = true
+        saveDataButton?.text = "WAIT…"
+        publishStatus("Saving the next analyzed frame and one annotated screenshot on this device.")
     }
 
     private inner class BubbleTouchListener(
@@ -248,6 +335,7 @@ class OverlayService : Service(), ComponentCallbacks2 {
         val metrics = captureMetrics()
         captureDisplayWidth = metrics.widthPixels
         captureDisplayHeight = metrics.heightPixels
+        captureDensityDpi = metrics.densityDpi
         val reader = newImageReader(metrics.widthPixels, metrics.heightPixels)
         imageReader = reader
         virtualDisplay = mediaProjection.createVirtualDisplay(
@@ -283,8 +371,13 @@ class OverlayService : Service(), ComponentCallbacks2 {
             val targetRenderer = renderer
             val displayWidth = captureDisplayWidth.takeIf { it > 0 } ?: captured.imageWidth
             val displayHeight = captureDisplayHeight.takeIf { it > 0 } ?: captured.imageHeight
-            targetRenderer?.post {
-                targetRenderer.submit(
+            val saveSelected = saveNextDebugFrame
+            if (saveSelected) saveNextDebugFrame = false
+            val recordThisFrame = debugRecordingEnabled || saveSelected
+            val screenshotSource = if (saveSelected) frameBitmap.copy(Bitmap.Config.ARGB_8888, false) else null
+            val densityDpi = captureDensityDpi
+            if (targetRenderer != null) targetRenderer.post {
+                val transform = targetRenderer.submit(
                     analysis = analysis,
                     sourceWidth = captured.imageWidth,
                     sourceHeight = captured.imageHeight,
@@ -293,6 +386,44 @@ class OverlayService : Service(), ComponentCallbacks2 {
                     sourceOffsetX = captured.crop.left,
                     sourceOffsetY = captured.crop.top
                 )
+                if (now - lastCoordinateSaveAt >= COORDINATE_SAVE_INTERVAL_MS) {
+                    lastCoordinateSaveAt = now
+                    val coordinates = debugRecorder.coordinateSummary(analysis, transform, densityDpi)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_COORDINATES, coordinates).apply()
+                }
+                if (recordThisFrame) {
+                    val annotatedScreenshot = screenshotSource?.let { targetRenderer.renderDiagnosticScreenshot(it) }
+                    screenshotSource?.recycle()
+                    worker.post {
+                        try {
+                            val frameId = debugRecorder.recordFrame(
+                                analysis, transform, densityDpi, analysisEngine.physicsConfig, saveSelected
+                            )
+                            if (frameId != null && annotatedScreenshot != null) {
+                                debugRecorder.saveScreenshot(frameId, annotatedScreenshot)
+                            }
+                            annotatedScreenshot?.recycle()
+                            if (saveSelected) {
+                                val message = if (frameId == null) "Debug recording reached its safety limit." else
+                                    "Saved debug frame $frameId locally with its annotated screenshot."
+                                publishStatus(message)
+                                saveDataButton?.post {
+                                    saveDataButton?.text = "SAVED"
+                                    saveDataButton?.postDelayed({ saveDataButton?.text = "SAVE DATA" }, 1_500L)
+                                }
+                            }
+                        } catch (error: Exception) {
+                            annotatedScreenshot?.recycle()
+                            val message = "Could not save debug data: ${error.message ?: error.javaClass.simpleName}"
+                            publishStatus(message)
+                            saveDataButton?.post { saveDataButton?.text = "SAVE DATA" }
+                        }
+                    }
+                } else {
+                    screenshotSource?.recycle()
+                }
+            } else {
+                screenshotSource?.recycle()
             }
             val currentPreview = if (now - lastPreviewAt >= PREVIEW_INTERVAL_MS) {
                 lastPreviewAt = now
@@ -303,7 +434,10 @@ class OverlayService : Service(), ComponentCallbacks2 {
                 publishStatus(analysis.status, currentPreview)
             }
         } catch (error: Exception) {
-            publishStatus("Screen frame processing failed: ${error.message ?: error.javaClass.simpleName}")
+            val message = "Screen frame processing failed: ${error.message ?: error.javaClass.simpleName}"
+            publishStatus(message)
+            val targetRenderer = renderer
+            targetRenderer?.post { targetRenderer.reportCaptureError(message) }
         } finally {
             bitmap?.recycle()
             image.close()
@@ -384,6 +518,7 @@ class OverlayService : Service(), ComponentCallbacks2 {
             val metrics = captureMetrics()
             captureDisplayWidth = metrics.widthPixels
             captureDisplayHeight = metrics.heightPixels
+            captureDensityDpi = metrics.densityDpi
             val replacement = newImageReader(metrics.widthPixels, metrics.heightPixels)
             val old = imageReader
             imageReader = replacement
@@ -441,6 +576,8 @@ class OverlayService : Service(), ComponentCallbacks2 {
         renderer = null
         bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         bubble = null
+        saveDataButton?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        saveDataButton = null
         workerThread.quitSafely()
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(PREF_RUNNING, false).putString(PREF_STATUS, "Overlay stopped.").apply()
@@ -457,9 +594,14 @@ class OverlayService : Service(), ComponentCallbacks2 {
         const val ACTION_ACTIVITY_VISIBLE = "com.practice.pooloverlay.action.ACTIVITY_VISIBLE"
         const val ACTION_ACTIVITY_HIDDEN = "com.practice.pooloverlay.action.ACTIVITY_HIDDEN"
         const val ACTION_SET_DEBUG = "com.practice.pooloverlay.action.SET_DEBUG"
+        const val ACTION_SET_RECORDING = "com.practice.pooloverlay.action.SET_RECORDING"
+        const val ACTION_SAVE_DEBUG_DATA = "com.practice.pooloverlay.action.SAVE_DEBUG_DATA"
+        const val ACTION_EXPORT_DEBUG_DATA = "com.practice.pooloverlay.action.EXPORT_DEBUG_DATA"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_DEBUG_ENABLED = "debug_enabled"
+        const val EXTRA_RECORD_DEBUG = "record_debug"
+        const val EXTRA_EXPORT_URI = "export_uri"
         const val EXTRA_STATUS = "status"
         const val EXTRA_PREVIEW_PATH = "preview_path"
         const val PREFS = "pool_live_trainer"
@@ -467,11 +609,14 @@ class OverlayService : Service(), ComponentCallbacks2 {
         const val PREF_RUNNING = "running"
         const val PREF_PREVIEW_PATH = "preview_path"
         const val PREF_DEBUG = "alignment_debug"
+        const val PREF_RECORD_DEBUG = "record_debug_data"
+        const val PREF_COORDINATES = "latest_coordinates"
         private const val CHANNEL_ID = "pool_capture"
         private const val NOTIFICATION_ID = 41
         private const val PREVIEW_FILE = "latest-screen-capture.jpg"
         private const val ANALYSIS_INTERVAL_MS = 180L
         private const val PREVIEW_INTERVAL_MS = 1_000L
         private const val STATUS_INTERVAL_MS = 400L
+        private const val COORDINATE_SAVE_INTERVAL_MS = 1_000L
     }
 }

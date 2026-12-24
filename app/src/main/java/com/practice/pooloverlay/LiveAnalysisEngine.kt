@@ -16,6 +16,7 @@ class LiveAnalysisEngine {
     private val physics = PoolPhysicsEngine()
     private var lastBounds: Rect? = null
     private val openCvReady = OpenCVLoader.initLocal()
+    val physicsConfig: PhysicsConfig get() = physics.config
 
     @Synchronized
     fun analyze(bitmap: Bitmap, capturedAtMillis: Long): FrameAnalysis {

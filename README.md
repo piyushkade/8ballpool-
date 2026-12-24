@@ -17,6 +17,11 @@ Pool Live Trainer is a native Kotlin Android overlay for learning and reviewing 
 - Explicit capture-image to overlay-canvas mapping, including image crop offsets, display scaling, and the overlay's actual screen origin.
 - Detection and prediction paths rendered over the game, with distinct cue/object paths, ghost ball, C1/C2/C3 cushion markers, confidence and blocking warnings.
 - Optional alignment diagnostics for the detected table bounds, ball IDs/centers/radii, cue direction and coordinate transform.
+- Live numerical debug panel with raw capture pixels, normalized table coordinates, overlay pixels, table bounds, all tracked balls, aim vector, target, ghost ball, predicted collision, and ordered C/Q cushion contacts.
+- Copy latest coordinates from the app at any time; values are generated from the current analyzed frame used for rendering and prediction.
+- Opt-in structured JSONL/CSV recording in the app-specific documents folder, with capture/crop/display geometry, density, pockets, detections, aim, predictions, model parameters and status. Structured recording is off by default.
+- `SAVE DEBUG DATA` captures one selected annotated screenshot and its structured frame; it does not continuously record screenshots. `Export debug ZIP` writes a ZIP to a location the user selects. Data is never uploaded automatically.
+- A blank `actual_outcomes.csv` template keeps observed outcomes separate from calculated paths for later calibration.
 - Physics, tracking and coordinate-transform unit tests; GitHub Actions runs tests and uploads a debug APK.
 
 ## Build and install
@@ -28,7 +33,7 @@ Requirements: Android Studio or JDK 17 with Android SDK platform 35. The project
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Open the app, allow **Display over other apps**, approve Android's screen-capture dialog, then open 8 Ball Pool. Use **Stop** in the app or the foreground-service notification to end capture. GitHub Actions runs the tests and builds the same debug APK as a downloadable artifact.
+Open the app, allow **Display over other apps**, approve Android's screen-capture dialog, then open 8 Ball Pool. Turn on **Show alignment diagnostics** to see live raw and normalized coordinates. Use **Copy latest coordinates** or **Export debug ZIP** in the app. Structured recording is opt-in; press **SAVE DEBUG DATA** to save one annotated diagnostic frame. Use **Stop** in the app or the foreground-service notification to end capture. GitHub Actions runs the tests and builds the same debug APK as a downloadable artifact.
 
 ## Model and technical limitations
 
