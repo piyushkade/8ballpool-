@@ -14,9 +14,9 @@ The user supplied `base.apk` and `split_config.arm64_v8a.apk`. Analysis was limi
 | Base APK SHA-256 | `FACB976C48E0FF6A5816CD084EC15A10180E8C8A94003AFFC91992338596FDAA` |
 | ARM64 split SHA-256 | `4598904C8405DC03F73FB9EE8A6B5B55BD5F9DF689B3C68EC82583A96065025A` |
 
-The launcher `EightBallPoolActivity` derives from `EightBallPoolBaseActivity`, which derives from Miniclip's `nativeJNI.cocojava`. The base activity configures a native library name and the native renderer. This identifies the Android Java layer as a lifecycle/bridge layer, not the billiards implementation.
+The launcher `EightBallPoolActivity` derives from `EightBallPoolBaseActivity`, which derives from Miniclip's `nativeJNI.cocojava`. In `onCreate`, the base activity passes `game-BPM-GooglePlay-Gold-Release-Module-4100` to `setNativeLibraryName` and selects a native renderer. The shared JNI activity creates a background loading thread. Its DEX-visible helper calls obfuscated native protection hooks around `System.loadLibrary` for the configured name. This identifies the Android Java layer as a lifecycle/loader bridge, not the billiards implementation.
 
-The ARM64 split contains an 81,720,512-byte entry named `libgame-BPM-GooglePlay-Gold-Release-Module-4100.so`. Its first bytes are `E4 E5 97 90`; it does not have the ELF header (`7F 45 4C 46`) required for ordinary native-library disassembly. Other entries include `libloader.so` and PGL-related libraries. The large game payload may be packed or protected; that is an inference from its name and non-ELF header, not a confirmed packing format. It was not unpacked or decrypted.
+The ARM64 split contains an 81,720,512-byte entry named `libgame-BPM-GooglePlay-Gold-Release-Module-4100.so`. Its first bytes are `E4 E5 97 90`; it does not have the ELF header (`7F 45 4C 46`) required for ordinary native-library disassembly. A sample had approximately 8 bits/byte Shannon entropy and yielded no meaningful printable strings. The exact format was not established; it may be encrypted, compressed, or otherwise transformed. `libloader.so` is a 7,656,904-byte AArch64 ELF, exports `JNI_OnLoad`, imports `mprotect`, and contains crypto-library strings including ChaCha20 and Poly1305. Those strings show crypto code is present in the loader, but do not prove how it is used for this game module. The large payload was not unpacked or decrypted.
 
 The base APK includes UI/resource assets such as `.ccbi`, `.plist`, images, and localized text. A filename scan found no plainly named physics configuration for restitution, friction, trajectory, or collision. That does not prove such values are absent from opaque/native data.
 
@@ -30,7 +30,7 @@ The base APK includes UI/resource assets such as `.ccbi`, `.plist`, images, and 
 ### Inferred, with limits
 
 - The core game/renderer is native and not recoverable from the visible Java activity code alone.
-- The large non-ELF payload is likely packed or protected. Exact loader behavior and its contents were not established.
+- The large non-ELF payload is transformed in a way that prevents ordinary disassembly. The DEX bridge calls protection hooks around loading it. Exact loader behavior and payload contents were not established.
 - Pool physics likely executes inside the native game module, but the package evidence does not identify the exact algorithm or whether any particular shot calculation is client- or server-authoritative.
 
 ### Unknown from these files

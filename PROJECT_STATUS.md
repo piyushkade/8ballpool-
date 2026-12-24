@@ -21,7 +21,7 @@
 - The old logged aim magnitudes were approximately 0.002, because their components were divided by independent table width and height. New aim vectors are unit table-world values; a regression test uses frame 1213's recorded vector and table aspect.
 - Recorded cue-initial paths commonly had only two points. That is the direct line to first collision; recorded object paths often stopped after two to five points because the stored track set contained many candidates and blockers.
 - These are baseline dataset measurements. They do not prove new image detections are accurate; invalid screenshots were not used to rerun vision.
-- The supplied reference APK is 8 Ball Pool 56.36.3, ARM64. Its Java launcher is a JNI bridge; the 81.7 MB game payload in the ARM64 split is not a standard ELF file. No physics equations or calibration constants were exposed by metadata, DEX wrapper inspection, asset-name scan, or non-invasive file checks.
+- The supplied reference APK is 8 Ball Pool 56.36.3, ARM64. Its Java launcher configures the 81.7 MB game payload and calls obfuscated native hooks around `System.loadLibrary`; the payload itself is not a standard ELF file. `libloader.so` exposes `JNI_OnLoad` and crypto-library strings, but these do not expose the game physics. No equations or calibration constants were found in visible DEX/assets/loader strings.
 
 ### New session `session-20261224-165500-428`
 
@@ -34,7 +34,7 @@
 
 ## Pending features and validation
 
-- No reliable shot-power bar detector can be established from the available input: structured records do not contain power-bar pixels, and the user asked that the supplied screenshots not be checked. The app currently reports power as unavailable. No calibrated speed-dependent object/cue travel, rebound distance, or stopping point is shown until a valid meter reading and measured calibration are available.
+- No reliable shot-power bar detector can be established from the available input: structured records contain no power-bar pixels, and the newest saved screenshot is a Game Over panel with no meter. The app currently reports power as unavailable. No calibrated speed-dependent object/cue travel, rebound distance, or stopping point is shown until a valid meter reading and measured calibration are available.
 - A measured calibration profile is not yet configurable in the Android UI. `ShotPowerCalibration` only interpolates between provided observations and refuses extrapolation.
 - Install and visually validate capture, transparent pass-through, test-line placement and trajectory visibility on the iQOO 12. No physical phone is attached to this workspace.
 - Validate table and ball detection against a valid gameplay frame/video before claiming detection accuracy or tuning thresholds further.
@@ -48,11 +48,12 @@
 - Table geometry is axis-aligned and does not correct perspective skew. Cue direction needs a visible high-contrast in-game aim guide. Ball identity uses color/stripe appearance, not printed-number OCR. Spin is not detected.
 - Pool friction and cushion restitution are not calibrated to observed outcomes. Even with future speed calibration, paths remain approximations until game-specific friction, spin and rebound behavior are measured.
 - Android runtime behavior and actual iQOO 12 line alignment remain unverified on a physical device.
+- `adb devices -l` returned no attached device, and this SDK installation has no Android emulator/system-image package. The reference APK was therefore not run dynamically.
 
 ## Last successful build/test
 
 - Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
-- Last successful result: `BUILD SUCCESSFUL`; 32 tests passed; 0 failures; 0 errors. `git diff --check` passed. GitHub Actions run #21 passed for the preceding code commit; the current documentation/test changes still need a push-triggered run.
+- Last successful result: `BUILD SUCCESSFUL`; the latest local `testDebugUnitTest assembleDebug` completed in 15s. The tasks were up-to-date; the preceding full test run passed 32 tests, 0 failures, 0 errors. `git diff --check` passed. GitHub Actions run #21 passed for the preceding code commit; the current documentation changes still need a push-triggered run.
 - APK: version 6.4 debug, arm64-v8a.
 
 ## Exact next steps
