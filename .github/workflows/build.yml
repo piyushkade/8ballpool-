@@ -1,12 +1,12 @@
-
-name: Build Pool Live Trainer V4
+```yaml
+name: Build Pool Live Trainer V5
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
     paths:
-      - 'PoolLiveTrainer-V4-source.zip'
+      - 'PoolLiveTrainer-V5-source.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -23,18 +23,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract V4 project
-        run: unzip -o PoolLiveTrainer-V4-source.zip -d project
+      - name: Extract V5 project
+        run: unzip -o PoolLiveTrainer-V5-source.zip -d project
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build V4 APK
+      - name: Build V5 APK
         run: gradle -p project assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Pool-Live-Trainer-V4
+          name: Pool-Live-Trainer-V5
           path: project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+```
