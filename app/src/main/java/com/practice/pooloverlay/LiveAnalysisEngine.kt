@@ -11,6 +11,7 @@ import kotlin.math.roundToInt
 class LiveAnalysisEngine {
     private val tableDetector = TableDetectionEngine()
     private val ballDetector = BallDetectionEngine()
+    private val centralDialogDetector = CentralDialogDetector()
     private val cueDetector = CueDirectionDetector()
     private val tracker = BallTrackingEngine()
     private val physics = PoolPhysicsEngine()
@@ -45,6 +46,14 @@ class LiveAnalysisEngine {
             lastBounds = Rect(smallTable.bounds)
 
             val fullTable = scaleTable(smallTable, 1.0 / scale)
+            if (centralDialogDetector.isObscured(rgba, smallTable)) {
+                tracker.clear()
+                return FrameAnalysis(
+                    fullTable, emptyList(), null, null,
+                    "Central game dialog/menu obscures the table; shot analysis suppressed.",
+                    capturedAtMillis
+                )
+            }
             val observations = ballDetector.detect(rgba, smallTable)
             if (observations.size > MAX_PHYSICAL_BALLS) {
                 tracker.clear()

@@ -20,6 +20,7 @@ Pool Live Trainer is a native Kotlin Android overlay for learning and reviewing 
 - Detection and prediction paths rendered over the game, with distinct cue/object paths, ghost ball, C1/C2/C3 cushion markers, confidence and blocking warnings.
 - A compact live render-pipeline diagnostic showing cue, aim, selected target, path point counts, Canvas calls, visible mapped points, coordinate transform, power status, and prediction warning.
 - Optional dashed **OVERLAY TEST LINE · NOT A PREDICTION**, independent of ball detection and physics. It requires table bounds to place it over the table.
+- A conservative central dark-dialog gate that suppresses shot analysis behind large pause/result panels while retaining the table map for overlay diagnostics.
 - Optional alignment diagnostics for the detected table bounds, ball IDs/centers/radii, cue direction and coordinate transform.
 - Copyable numerical coordinates with raw capture pixels, normalized table coordinates, overlay pixels, table bounds, tracked balls, aim vector, target, ghost ball, predicted collision, and ordered C/Q cushion contacts.
 - Copy latest coordinates from the app at any time; values are generated from the current analyzed frame used for rendering and prediction.
@@ -43,7 +44,8 @@ Open the app, allow **Display over other apps**, approve Android's screen-captur
 
 - Ball type/number recognition is color and stripe based. It is not OCR of the number printed on a ball, and the visual classifier has not been validated against iQOO 12 gameplay frames.
 - Cue direction requires a visible high-contrast in-game guide line. If the game hides it, the app reports that and suppresses the shot prediction instead of inferring an aim from ball placement.
-- The structured frame records contain no pixels or values for the shot power indicator, and the screenshots supplied with this debug export were excluded at the user's request. The app therefore does not claim to detect power; it shows `POWER NOT DETECTED` and withholds speed-dependent path length and stopping positions. The calibration model needs real observed percentage/speed samples and is not configurable through the Android UI yet.
+- The structured frame records contain no pixels or values for the shot power indicator. The one screenshot in the newest session is a Game Over screen and contains no visible power meter. The app therefore does not claim to detect power; it shows `POWER NOT DETECTED` and withholds speed-dependent path length and stopping positions. The calibration model needs real observed percentage/speed samples and is not configurable through the Android UI yet.
+- The new central-dialog gate matched the supplied Game Over screenshot after downscaling, but it has not yet been checked against a normal live-play frame; a dark active table or another modal could still need threshold adjustment.
 - Spin, game-specific friction, and cushion behavior have not been calibrated against observed outcomes. Paths remain approximate and never claim 100% accuracy.
 - Table and pocket confidence comes from image geometry and dark-region checks. Menus, unusual table skins, animations, effects, or an Android capture that excludes the game can lower confidence or prevent detection.
 - Physics paths are now converted from table world coordinates to screen coordinates once. The simulator and coordinate transform have unit tests, but visible cushion alignment has not been checked against a recorded gameplay frame.

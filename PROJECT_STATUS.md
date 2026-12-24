@@ -7,9 +7,10 @@
 - Aim vectors are now converted from the legacy table-normalized axes to a unit table-world vector before reaching physics. Physics uses the same selected target as the guide detector and suppresses a prediction if that target is blocked or missing.
 - Fixed render visibility diagnostics: path visibility compares mapped coordinates with the full overlay view bounds, and reports actual `Canvas.drawPath` calls, mapped points inside the table/view, plus static test-line draw status.
 - Added a compact pipeline panel and an independent dashed `OVERLAY TEST LINE · NOT A PREDICTION` setting. The line does not depend on ball detection or physics; it still requires detected table bounds for placement.
+- Added a conservative central-dialog gate. It suppresses shot analysis when a large dark panel covers the table center but keeps table geometry for the independent overlay test line.
 - Added explicit power-aware physics input and calibration interpolation from measured power/speed samples. When power is not available, the app shows `POWER NOT DETECTED`, draws the direction-to-collision geometry, and withholds travel/stopping paths rather than using an invented speed.
 - Added unit coverage for recorded aim-vector conversion, target mismatch suppression, missing power behavior, calibration interpolation, tracked-frame rejection rules, overlay coordinate mapping, renderer report export, and existing physics behavior.
-- App version is 6.3 (version code 9).
+- App version is 6.4 (version code 10).
 
 ## Input data findings (JSONL/CSV only)
 
@@ -20,6 +21,15 @@
 - Recorded cue-initial paths commonly had only two points. That is the direct line to first collision; recorded object paths often stopped after two to five points because the stored track set contained many candidates and blockers.
 - These are baseline dataset measurements. They do not prove new image detections are accurate; invalid screenshots were not used to rerun vision.
 
+### New session `session-20261224-165500-428`
+
+- Contains 1,476 structured frames. Table detection succeeded in 1,432; ball-count median was 3 and maximum was 15; no frame exceeded the 16-ball gate.
+- There were 53 aim/prediction frames. Every recorded aim vector had magnitude 1.0, and all 53 aim target IDs matched the prediction target IDs.
+- All 53 cue-to-collision paths made a Canvas call and recorded two visible mapped endpoints. Object-ball travel paths were absent because shot power was unavailable; this is the expected safe behavior until calibration exists.
+- The independent test line was enabled throughout. It made a Canvas call with two visible endpoints on all 1,433 renders where table bounds were available.
+- The one saved screenshot (frame 1463) is a Game Over dialog. It has table detection and two non-cue candidates, but no cue, aim or prediction. The test line is visibly mapped across the table. A central dark-dialog suppression gate was added from this evidence.
+- The dialog's table-center ROI measured 0.76 dark-pixel fraction at 2800x1260 and 0.742 after the app's 960-pixel analysis resize; both exceed the 0.62 suppression threshold. This confirms the new gate for this saved result screen only.
+
 ## Pending features and validation
 
 - No reliable shot-power bar detector can be established from the available input: structured records do not contain power-bar pixels, and the user asked that the supplied screenshots not be checked. The app currently reports power as unavailable. No calibrated speed-dependent object/cue travel, rebound distance, or stopping point is shown until a valid meter reading and measured calibration are available.
@@ -29,7 +39,7 @@
 
 ## Current errors and limitations
 
-- Final local run: `testDebugUnitTest assembleDebug` passed, 30 tests, 0 failures, 0 errors.
+- Final local run for version 6.4: `testDebugUnitTest assembleDebug` passed, 31 tests, 0 failures, 0 errors.
 - GitHub Actions run #19 for commit `819edba25a06f8f65c46e22dc78f0ba153308a32` passed the same test/build job and uploaded `pool-live-trainer-debug`.
 - Android SDK tools emit an SDK XML v4 metadata warning; it has not blocked builds.
 - Table geometry is axis-aligned and does not correct perspective skew. Cue direction needs a visible high-contrast in-game aim guide. Ball identity uses color/stripe appearance, not printed-number OCR. Spin is not detected.
@@ -39,10 +49,11 @@
 ## Last successful build/test
 
 - Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
-- Result: `BUILD SUCCESSFUL`; 30 tests passed; 0 failures; 0 errors. `git diff --check` also passed. GitHub Actions run #19 also passed and uploaded the APK artifact.
-- APK: version 6.3 debug, arm64-v8a.
+- Result: `BUILD SUCCESSFUL`; 31 tests passed; 0 failures; 0 errors. `git diff --check` also passed.
+- APK: version 6.4 debug, arm64-v8a. GitHub Actions still needs to run for the version 6.4 commit.
 
 ## Exact next steps
 
-1. Install on the iQOO 12 and verify MediaProjection startup, pass-through touch behavior, static test-line placement and real trajectory visibility.
-2. Power-meter detection requires a valid gameplay capture that shows the meter. Calibrated speed/stopping predictions also require observed shot outcomes at multiple power settings.
+1. Push version 6.4 and verify its GitHub Actions test/build.
+2. Install on the iQOO 12 and verify MediaProjection startup, pass-through touch behavior and real trajectory visibility.
+3. Power-meter detection requires a valid gameplay capture that shows the meter. Calibrated speed/stopping predictions also require observed shot outcomes at multiple power settings.
