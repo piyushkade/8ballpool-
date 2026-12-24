@@ -298,6 +298,7 @@ class PredictionRenderer(context: Context) : View(context) {
             val offsetY = transform.sourceOffsetY
             lines += "TABLE raw capture px L${table.bounds.left + offsetX} T${table.bounds.top + offsetY} R${table.bounds.right + offsetX} B${table.bounds.bottom + offsetY}"
             lines += "TABLE table-local norm L=0.000 T=0.000 R=1.000 B=1.000 · overlay origin ${transform.overlayOriginX},${transform.overlayOriginY}"
+            lines += "PREDICTION TARGET id=${prediction?.objectBallId ?: "none"}"
             analysis.balls.forEach { ball ->
                 val label = if (ball.kind == BallKind.CUE) "CUE B${ball.id}" else "BALL B${ball.id}"
                 lines += coordinateLine(label, ball.position, ball.radius * table.bounds.width(), table, transform)
