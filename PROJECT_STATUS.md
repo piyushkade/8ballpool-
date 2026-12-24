@@ -11,6 +11,7 @@
 - Added explicit power-aware physics input and calibration interpolation from measured power/speed samples. When power is not available, the app shows `POWER NOT DETECTED`, draws the direction-to-collision geometry, and withholds travel/stopping paths rather than using an invented speed.
 - Added unit coverage for recorded aim-vector conversion, target mismatch suppression, missing power behavior, calibration interpolation, tracked-frame rejection rules, overlay coordinate mapping, renderer report export, and existing physics behavior.
 - App version is 6.4 (version code 10).
+- Added [REFERENCE_APK_ANALYSIS.md](REFERENCE_APK_ANALYSIS.md) with verified package/DEX/native-payload facts, the current model equations, provisional parameters, and what cannot be learned from the supplied files.
 
 ## Input data findings (JSONL/CSV only)
 
@@ -20,6 +21,7 @@
 - The old logged aim magnitudes were approximately 0.002, because their components were divided by independent table width and height. New aim vectors are unit table-world values; a regression test uses frame 1213's recorded vector and table aspect.
 - Recorded cue-initial paths commonly had only two points. That is the direct line to first collision; recorded object paths often stopped after two to five points because the stored track set contained many candidates and blockers.
 - These are baseline dataset measurements. They do not prove new image detections are accurate; invalid screenshots were not used to rerun vision.
+- The supplied reference APK is 8 Ball Pool 56.36.3, ARM64. Its Java launcher is a JNI bridge; the 81.7 MB game payload in the ARM64 split is not a standard ELF file. No physics equations or calibration constants were exposed by metadata, DEX wrapper inspection, asset-name scan, or non-invasive file checks.
 
 ### New session `session-20261224-165500-428`
 
@@ -39,7 +41,7 @@
 
 ## Current errors and limitations
 
-- Final local run for version 6.4: `testDebugUnitTest assembleDebug` passed, 31 tests, 0 failures, 0 errors.
+- Final local run for version 6.4 after the reference-analysis note and power-distance test: `testDebugUnitTest assembleDebug` passed, 32 tests, 0 failures, 0 errors.
 - GitHub Actions run #21 for commit `b10b21d143302d431973200b5d440cfa336835a7` passed tests/build and uploaded `pool-live-trainer-debug`.
 - GitHub Actions run #19 for commit `819edba25a06f8f65c46e22dc78f0ba153308a32` passed the same test/build job and uploaded `pool-live-trainer-debug`.
 - Android SDK tools emit an SDK XML v4 metadata warning; it has not blocked builds.
@@ -50,10 +52,11 @@
 ## Last successful build/test
 
 - Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
-- Result: `BUILD SUCCESSFUL`; 31 tests passed; 0 failures; 0 errors. `git diff --check` also passed. GitHub Actions run #21 passed and uploaded the APK artifact.
+- Last successful result: `BUILD SUCCESSFUL`; 32 tests passed; 0 failures; 0 errors. `git diff --check` passed. GitHub Actions run #21 passed for the preceding code commit; the current documentation/test changes still need a push-triggered run.
 - APK: version 6.4 debug, arm64-v8a.
 
 ## Exact next steps
 
-1. Install on the iQOO 12 and verify MediaProjection startup, pass-through touch behavior and real trajectory visibility.
-2. Power-meter detection requires a valid gameplay capture that shows the meter. Calibrated speed/stopping predictions also require observed shot outcomes at multiple power settings.
+1. Commit and push the reference-analysis note and test, then confirm its GitHub Actions run.
+2. Install on the iQOO 12 and verify MediaProjection startup, pass-through touch behavior and real trajectory visibility.
+3. Reference calibration needs real reference-app shot captures and settled outcomes; the supplied APK alone did not expose equations or outcomes.

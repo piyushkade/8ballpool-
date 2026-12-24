@@ -55,3 +55,5 @@ Open the app, allow **Display over other apps**, approve Android's screen-captur
 ## Project status
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for tested work, remaining device checks, errors, and next steps.
+
+See [REFERENCE_APK_ANALYSIS.md](REFERENCE_APK_ANALYSIS.md) for the user-provided 8 Ball Pool APK findings, the equations in our generic physics model, and the boundary between observed facts and unverified assumptions.

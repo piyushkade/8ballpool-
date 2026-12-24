@@ -84,6 +84,25 @@ class PoolPhysicsEngineTest {
         assertEquals(3, path.cushionContacts.size)
     }
 
+    @Test fun measuredPowerSpeedCalibrationChangesStoppingDistanceWithoutAssumingPercentEqualsSpeed() {
+        val calibration = ShotPowerCalibration(
+            listOf(
+                ShotPowerCalibrationPoint(20.0, 0.35),
+                ShotPowerCalibrationPoint(80.0, 0.70)
+            )
+        )
+        val engine = PoolPhysicsEngine(PhysicsConfig(rollingDeceleration = 0.28))
+        val lowSpeed = calibration.speedFor(20.0)!!
+        val highSpeed = calibration.speedFor(80.0)!!
+        val lowPath = engine.simulateFreePath(Vec2(0.06, 0.5), Vec2(1.0, 0.0), lowSpeed, 0.02, table())
+        val highPath = engine.simulateFreePath(Vec2(0.06, 0.5), Vec2(1.0, 0.0), highSpeed, 0.02, table())
+        val lowDistance = lowPath.points.last().x - 0.06
+        val highDistance = highPath.points.last().x - 0.06
+
+        assertTrue(highDistance > lowDistance * 3.5)
+        assertTrue(highDistance < lowDistance * 4.5)
+    }
+
     @Test fun verticalCushionContactIsConvertedBackToScreenCoordinatesOnce() {
         val engine = PoolPhysicsEngine(PhysicsConfig(
             maxCushionContacts = 1,

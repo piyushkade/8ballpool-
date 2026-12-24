@@ -23,9 +23,13 @@ data class PhysicsTable(
 )
 
 data class PhysicsConfig(
+    /** Provisional app model value; not extracted from the reference APK or calibrated to real shots. */
     val initialSpeedWidthsPerSecond: Double = 1.35,
+    /** Constant rolling deceleration in table-widths/s²; provisional until measured outcomes exist. */
     val rollingDeceleration: Double = 0.78,
+    /** Normal restitution for the generic ball impulse model; provisional, not reference-derived. */
     val ballRestitution: Double = 0.92,
+    /** Normal cushion restitution; provisional, not reference-derived. */
     val cushionRestitution: Double = 0.84,
     val maxCushionContacts: Int = 3,
     val timeStep: Double = 1.0 / 120.0,
