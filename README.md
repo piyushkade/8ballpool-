@@ -1,42 +1,41 @@
 # Pool Live Trainer
 
-Native Android foundation for the staged 8 Ball Pool practice overlay. The project uses Kotlin, Java 17 bytecode, Android SDK 35, and a Gradle wrapper.
+Pool Live Trainer is a native Kotlin Android overlay for learning and reviewing 8 Ball Pool shots. It captures the screen only after Android's MediaProjection consent prompt and only draws a prediction when the visible table, balls, and aim guide pass confidence checks.
 
-## Implemented
+## Included features
 
-- **V1:** green POOL bubble, drag positioning, tap to pause or resume capture, transparent full-screen overlay window marked non-touchable, and start/stop controls.
-- **V2:** user-approved MediaProjection capture, foreground service notification, orientation resize handling, and a downscaled preview shown when the user returns to the app.
-- **Build:** GitHub Actions workflow builds a debug APK and uploads it as an artifact for each push, pull request, or manual workflow run.
+- Foreground MediaProjection service with the Android 14+ media-projection type and callback lifecycle.
+- Draggable green POOL bubble; tap it to pause or resume analysis.
+- Separate full-screen transparent, non-touchable prediction window and touchable bubble window.
+- Screen rotation resize for the virtual display and capture surface.
+- OpenCV table candidate detection using cloth segmentation plus rectangularity and aspect checks.
+- Six-pocket candidate checks using dark-region measurements near the detected table edges.
+- Hough-circle ball candidates, color/stripe family classification, and confidence scores.
+- Temporal nearest-neighbour ball tracks with smoothed positions and measured velocity.
+- Cue direction from a visible bright in-game line that aligns with a detected ball. The app refuses to guess when it cannot find a reliable line.
+- Normalized ghost-ball geometry, equal-mass impulse response, cue-ball and object-ball paths, rolling deceleration, cushion restitution, pocket capture, and up to three cushion contacts.
+- Detection and prediction paths rendered over the game, with confidence and blocking warnings.
+- Physics/tracker unit tests and a GitHub Actions APK artifact workflow.
 
-The transparent layer does not draw prediction lines. Ball detection, aim estimation, physics, cushions, and pocket prediction are not implemented yet. This avoids presenting fabricated trajectories as results.
+## Build and install
 
-## Build
-
-Open this folder in Android Studio, or run:
+Requirements: Android Studio or JDK 17 with Android SDK platform 35. The project includes Gradle 8.13 wrapper scripts.
 
 ```powershell
-./gradlew.bat assembleDebug
+./gradlew.bat testDebugUnitTest assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The first build downloads Gradle and the Android build plugins. The GitHub Actions workflow installs SDK platform 35 and publishes the same APK as `pool-live-trainer-debug`.
+Open the app, allow **Display over other apps**, approve Android's screen-capture dialog, then open 8 Ball Pool. Use **Stop** in the app or the foreground-service notification to end capture. GitHub Actions runs the tests and builds the same debug APK as a downloadable artifact.
 
-## Device check for V1 and V2
+## Model and technical limitations
 
-1. Install and open the app on Android 8.0 or later.
-2. Tap **Start overlay** and allow **Display over other apps**. Return to the app and tap **Start overlay** again.
-3. Approve Android's screen capture prompt.
-4. Open 8 Ball Pool. Confirm the POOL bubble appears, drag it, and tap it to pause and resume capture.
-5. Try the game's aiming and shot controls while the overlay is present.
-6. Return to Pool Live Trainer and check that the latest screen frame appears.
-7. Rotate the device and repeat the capture and touch checks.
-8. Tap **Stop** and confirm the bubble and notification disappear.
+- Ball type/number recognition is color and stripe based. It is not OCR of the number printed on a ball, and the visual classifier has not been validated against iQOO 12 gameplay frames.
+- Cue direction requires a visible high-contrast in-game guide line. If the game hides it, the app reports that and suppresses the shot prediction instead of inferring an aim from ball placement.
+- Spin, exact shot power, game-specific friction, and cushion behavior are not observable from a single screenshot. Defaults are exposed in `PhysicsConfig`; displayed paths are approximate and never claim 100% accuracy.
+- Table and pocket confidence comes from image geometry and dark-region checks. Menus, unusual table skins, animations, effects, or an Android capture that excludes the game can lower confidence or prevent detection.
+- The local project builds and physics/tracking tests run in this workspace. Touch pass-through, actual game capture, frame rate, and detection accuracy still require an iQOO 12 run; no phone is attached here.
 
-The touch-through check and capture of the actual game still need a physical-device run, including the iQOO 12. Android versions and OEM overlay behavior can affect the result. The current workstation did not expose Java, Gradle, ADB, or an Android SDK on PATH, so no local APK build or device run has been recorded.
+## Project status
 
-## Next stages
-
-1. Verify V1/V2 behavior on the target phone.
-2. Add table calibration and ball detection with confidence reporting.
-3. Add the platform-independent deterministic physics engine and synthetic geometry cases.
-4. Connect detected positions and cue direction to calculated trajectory drawing.
-5. Calibrate friction, cushion response, and pocket capture using recorded gameplay.
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for tested work, remaining device checks, errors, and next steps.

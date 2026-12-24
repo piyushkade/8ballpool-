@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -24,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var preview: ImageView
     private var receiverRegistered = false
+    private var waitingForOverlaySettings = false
 
     private val captureReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -39,9 +41,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(244, 247, 244)
-        window.navigationBarColor = Color.rgb(244, 247, 244)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         buildScreen()
         renderStatus("Overlay stopped.")
         restorePreview()
@@ -58,9 +57,20 @@ class MainActivity : Activity() {
         }
         receiverRegistered = true
         restorePreview()
+        sendVisibilityAction(OverlayService.ACTION_ACTIVITY_VISIBLE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForOverlaySettings) {
+            waitingForOverlaySettings = false
+            if (Settings.canDrawOverlays(this)) requestCapturePermission()
+            else renderStatus("Overlay permission was not granted.")
+        }
     }
 
     override fun onStop() {
+        sendVisibilityAction(OverlayService.ACTION_ACTIVITY_HIDDEN)
         if (receiverRegistered) {
             unregisterReceiver(captureReceiver)
             receiverRegistered = false
@@ -75,11 +85,19 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(244, 247, 244))
         }
         page.setOnApplyWindowInsetsListener { view, insets ->
+            @Suppress("DEPRECATION")
+            val bars = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(WindowInsets.Type.systemBars())
+            } else null
+            @Suppress("DEPRECATION")
+            val top = bars?.top ?: insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            val bottom = bars?.bottom ?: insets.systemWindowInsetBottom
             view.setPadding(
                 dp(22),
-                dp(24) + insets.systemWindowInsetTop,
+                dp(24) + top,
                 dp(22),
-                dp(24) + insets.systemWindowInsetBottom
+                dp(24) + bottom
             )
             insets
         }
@@ -93,14 +111,14 @@ class MainActivity : Activity() {
         page.addView(title)
 
         page.addView(TextView(this).apply {
-            text = "Overlay foundation · V1 + screen capture · V2"
+            text = "Live vision · collision physics · three-cushion paths"
             textSize = 14f
             setTextColor(Color.rgb(89, 103, 94))
             setPadding(0, dp(5), 0, dp(18))
         })
 
         val instructions = TextView(this).apply {
-            text = "Start the overlay, approve Android’s screen capture prompt, then open 8 Ball Pool. The POOL bubble can be moved and tapped to pause or resume capture. Captured frames appear below when you return to this app."
+            text = "Start the overlay and approve Android’s screen capture prompt. Open 8 Ball Pool and aim normally. The app reports detections and draws calculated paths only when the table, balls and visible aim guide pass confidence checks. Tap POOL to pause analysis."
             textSize = 15f
             setTextColor(Color.rgb(45, 58, 49))
             setPadding(dp(16), dp(15), dp(16), dp(15))
@@ -153,7 +171,7 @@ class MainActivity : Activity() {
         ))
 
         page.addView(TextView(this).apply {
-            text = "No trajectories are drawn in this build. Detection and physics will be added after capture and touch-through are verified on the device."
+            text = "Predictions use a zero-spin model with initial friction and cushion values. Game power, spin and cushion response are not calibrated; the confidence/status label reports uncertainty."
             textSize = 13f
             setTextColor(Color.rgb(105, 83, 44))
             setPadding(0, dp(12), 0, dp(3))
@@ -165,6 +183,7 @@ class MainActivity : Activity() {
     private fun startOverlayFlow() {
         if (!Settings.canDrawOverlays(this)) {
             renderStatus("Allow “Display over other apps”, then return and tap Start overlay again.")
+            waitingForOverlaySettings = true
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -173,6 +192,10 @@ class MainActivity : Activity() {
             return
         }
 
+        requestCapturePermission()
+    }
+
+    private fun requestCapturePermission() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         @Suppress("DEPRECATION")
         startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
@@ -201,6 +224,13 @@ class MainActivity : Activity() {
     private fun stopOverlay() {
         stopService(Intent(this, OverlayService::class.java))
         renderStatus("Overlay stopped.")
+    }
+
+    private fun sendVisibilityAction(action: String) {
+        val isRunning = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            .getBoolean(OverlayService.PREF_RUNNING, false)
+        if (!isRunning) return
+        startService(Intent(this, OverlayService::class.java).setAction(action))
     }
 
     private fun restorePreview() {

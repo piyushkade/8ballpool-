@@ -1,38 +1,42 @@
 # Pool Live Trainer Project Status
 
-## Completed
+## Completed and locally verified
 
-- Inspected the GitHub repository and V5 source archive.
-- Confirmed V5 draws bright-pixel candidate circles rather than detected pool balls and has no clickable POOL bubble.
-- Moved the app project to a normal Android Studio Gradle layout while preserving package `com.practice.pooloverlay` for app update compatibility.
-- Added the V1/V2 overlay and MediaProjection foundation, target SDK 35 foreground service declaration, orientation-aware capture resize, debug frame preview, Gradle wrapper, and APK workflow.
-- Migrated the foundation into the repository root with the V5 app ID `com.practice.pooloverlay` preserved.
-- Registered the MediaProjection stop callback before creating the virtual display and added the separate touchable bubble and non-touchable drawing window.
+- Inspected the V5 source archive. The previous bright-pixel scan was not a pool-ball detector and V5 did not include the requested POOL bubble.
+- Replaced the ZIP-only repository structure with a root Android Studio Kotlin project while preserving application ID `com.practice.pooloverlay`.
+- Fixed MediaProjection startup by starting the correctly typed foreground service and registering its callback before creating the virtual display.
+- Added a draggable touchable POOL bubble and a separate full-screen transparent, non-touchable prediction layer.
+- Added capture lifecycle handling, orientation resize, pause/resume, and a last-game-frame preview while the main activity is visible.
+- Added OpenCV table and pocket candidate checks, Hough-circle ball candidates, color/stripe family classification, confidence checks, and temporal ball tracking.
+- Added visible guide-line cue direction estimation. Predictions are withheld when the guide line is not confidently detected.
+- Added deterministic normalized ghost-ball and equal-mass collision calculations, cue/object paths, rolling deceleration, pocket capture, cushion response, and a limit of three cushion contacts.
+- Added 15 unit tests: 12 physics tests and 3 tracking tests.
+- Added GitHub Actions to run the unit tests, build the debug APK, and upload it as an artifact.
 
 ## Pending
 
-- Replace heuristic-free V5 candidate drawing with real table and ball detection.
-- Add temporal ball tracking and cue direction detection.
-- Add the pure Kotlin deterministic collision and trajectory engine.
-- Connect detection output to transparent cue, object-ball, rebound, and pocket rendering.
-- Add and run physics unit tests.
-- Validate actual game capture and touch-through behavior on iQOO 12.
-- Publish the final APK artifact from GitHub Actions after the source is pushed.
+- Verify the pushed commit's GitHub Actions run.
+- Validate MediaProjection capture, touch pass-through, detection accuracy, and performance on an iQOO 12. No Android device is attached to this workspace.
 
 ## Current errors and limitations
 
-- OpenCV-backed detection, physics, and physics tests are not implemented yet.
-- Android runtime behavior is unverified because no iQOO 12 is attached to this workspace.
-- V5's bright-pixel candidates are not used as detections or predictions.
+- No local compile or unit-test failures. The local SDK manager prints an SDK XML version warning (installed metadata version 4 versus tool support through version 3); it does not prevent the build.
+- Runtime behavior and vision accuracy have not been verified on an actual device.
+- Cue direction requires the game to show a visible high-contrast aim guide. Ball identity is based on color/stripe family, not OCR of printed numbers.
+- Spin, exact shot power, game-specific friction, and cushion parameters are approximations because those values cannot be recovered reliably from one screenshot.
+- The debug APK is built for `arm64-v8a`, matching the iQOO 12 CPU architecture; other ABIs are not included.
 
 ## Last successful build/test
 
-- Repository-root foundation build: `assembleDebug` succeeded with JDK 17, Gradle 8.13, and Android SDK 35. This build contains overlay/capture only; no physics tests exist yet. No device test was performed.
+- Command: `gradle --no-daemon testDebugUnitTest assembleDebug`
+- Result: `BUILD SUCCESSFUL` (15 seconds; 41 tasks up-to-date).
+- Unit tests: 15 passed (12 physics, 3 tracking).
+- Toolchain: JDK 17, Gradle 8.13, Android SDK 35, OpenCV 4.9.0.
+- APK: `app/build/outputs/apk/debug/app-debug.apk` (about 22.5 MB; package `com.practice.pooloverlay`, version 6.0).
 
 ## Exact next steps
 
-1. Add OpenCV table/ball analysis, temporal tracking, and cue-line confidence checks.
-3. Implement and test normalized deterministic pool physics, pockets, blocked paths, and up to three cushion rebounds.
-4. Wire analysis into the non-touchable overlay and status UI.
-5. Run all unit tests and assemble the release/debug APK.
-6. Update this file, commit the completed source and workflow, and push to `main`.
+1. Commit and push the final source, workflow, documentation, and this status file to `main`.
+2. Confirm the GitHub Actions run for that pushed commit and fix any CI failure.
+3. Copy the verified APK and a source archive to the workspace `outputs/` folder.
+4. Install on an iQOO 12 and verify capture, overlay touch behavior, and live detection accuracy.

@@ -13,6 +13,9 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "6.0"
+        ndk {
+            abiFilters += setOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -20,7 +23,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation("org.opencv:opencv:4.9.0")
+    testImplementation("junit:junit:4.13.2")
 }

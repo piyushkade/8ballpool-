@@ -1,0 +1,120 @@
+package com.practice.pooloverlay
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PoolPhysicsEngineTest {
+    private fun table(maxBounces: Int = 3, pockets: List<PhysicsPocket> = emptyList()) = PhysicsTable(
+        aspectRatio = 2.0,
+        ballRadius = 0.02,
+        pockets = pockets,
+        confidence = 0.95
+    )
+
+    @Test fun ghostBallSitsTwoRadiiBehindTarget() {
+        val ghost = PoolPhysicsEngine().ghostBallPosition(
+            target = Vec2(0.5, 0.5), pocket = Vec2(0.9, 0.5), radius = 0.02, aspectRatio = 2.0
+        )
+        assertNotNull(ghost)
+        assertEquals(0.46, ghost!!.x, 1e-6)
+        assertEquals(0.5, ghost.y, 1e-6)
+    }
+
+    @Test fun equalMassCenterCollisionTransfersNormalVelocity() {
+        val result = PoolPhysicsEngine().resolveCollision(Vec2(1.0, 0.0), Vec2(0.0, 0.0), Vec2(1.0, 0.0))
+        assertEquals(0.04, result.first.x, 1e-6)
+        assertEquals(0.96, result.second.x, 1e-6)
+        assertEquals(1.0, result.first.x + result.second.x, 1e-6)
+    }
+
+    @Test fun separatingBallsReceiveNoImpulse() {
+        val result = PoolPhysicsEngine().resolveCollision(Vec2(-1.0, 0.0), Vec2(0.0, 0.0), Vec2(1.0, 0.0))
+        assertEquals(0.0, result.impulse, 1e-9)
+        assertEquals(-1.0, result.first.x, 1e-9)
+        assertEquals(0.0, result.second.x, 1e-9)
+    }
+
+    @Test fun directHitPredictsTargetAndCueSeparation() {
+        val engine = PoolPhysicsEngine()
+        val prediction = engine.predictShot(
+            cueBall = PhysicsBall(1, Vec2(0.2, 0.5), 0.02, 0.95, BallKind.CUE),
+            objectBalls = listOf(PhysicsBall(2, Vec2(0.45, 0.5), 0.02, 0.92, BallKind.SOLID)),
+            table = table(pockets = listOf(PhysicsPocket(3, Vec2(0.98, 0.5), 0.045, 0.9))),
+            aimDirection = Vec2(1.0, 0.0), aimConfidence = 0.9
+        )
+        assertNotNull(prediction)
+        assertEquals(2, prediction!!.objectBallId)
+        assertNull(prediction.cueAfterPath)
+        assertEquals(3, prediction.objectPath?.pocketId)
+        assertTrue(prediction.confidence < 1.0)
+    }
+
+    @Test fun cutHitProducesCueBallPostCollisionPath() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            cueBall = PhysicsBall(1, Vec2(0.2, 0.5), 0.02, 0.9, BallKind.CUE),
+            objectBalls = listOf(PhysicsBall(2, Vec2(0.42, 0.535), 0.02, 0.9, BallKind.SOLID)),
+            table = table(), aimDirection = Vec2(1.0, 0.0), aimConfidence = 0.8
+        )
+        assertNotNull(prediction)
+        assertNotNull(prediction!!.cueAfterPath)
+        assertTrue(prediction.cutAngleDegrees!! > 0.0)
+        assertTrue(prediction.objectPath!!.points.size >= 2)
+    }
+
+    @Test fun oneCushionLimitRecordsOneContact() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(maxCushionContacts = 1, rollingDeceleration = 0.05))
+        val path = engine.simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.0), 1.4, 0.02, table())
+        assertEquals(1, path.cushionContacts.size)
+        assertTrue(path.cushionContacts.single().x > 0.95)
+    }
+
+    @Test fun twoCushionLimitRecordsTwoContacts() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(maxCushionContacts = 2, rollingDeceleration = 0.01))
+        val path = engine.simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.8), 2.2, 0.02, table())
+        assertEquals(2, path.cushionContacts.size)
+    }
+
+    @Test fun threeCushionLimitRecordsThreeContacts() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(maxCushionContacts = 3, rollingDeceleration = 0.01))
+        val path = engine.simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.8), 2.2, 0.02, table())
+        assertEquals(3, path.cushionContacts.size)
+    }
+
+    @Test fun pocketCaptureStopsBall() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(rollingDeceleration = 0.05))
+        val path = engine.simulateFreePath(
+            Vec2(0.70, 0.5), Vec2(1.0, 0.0), 1.4, 0.02,
+            table(pockets = listOf(PhysicsPocket(4, Vec2(0.94, 0.5), 0.045, 0.9)))
+        )
+        assertEquals(4, path.pocketId)
+    }
+
+    @Test fun blockedPathReportsTheBlockingBall() {
+        val engine = PoolPhysicsEngine(PhysicsConfig(rollingDeceleration = 0.05))
+        val path = engine.simulateFreePath(
+            Vec2(0.20, 0.5), Vec2(1.0, 0.0), 1.0, 0.02, table(),
+            obstacles = listOf(PhysicsBall(12, Vec2(0.55, 0.5), 0.02))
+        )
+        assertEquals(12, path.blockedByBallId)
+    }
+
+    @Test fun lowConfidenceAimDoesNotProducePrediction() {
+        val prediction = PoolPhysicsEngine().predictShot(
+            PhysicsBall(1, Vec2(0.2, 0.5), 0.02),
+            listOf(PhysicsBall(2, Vec2(0.5, 0.5), 0.02)),
+            table(), Vec2(1.0, 0.0), aimConfidence = 0.2
+        )
+        assertNull(prediction)
+    }
+
+    @Test fun cushionContactsNeverExceedConfiguredMaximum() {
+        val path = PoolPhysicsEngine(PhysicsConfig(maxCushionContacts = 3, rollingDeceleration = 0.001))
+            .simulateFreePath(Vec2(0.5, 0.5), Vec2(1.0, 0.8), 8.0, 0.02, table())
+        assertTrue(path.cushionContacts.size <= 3)
+        assertFalse(path.points.isEmpty())
+    }
+}
