@@ -43,6 +43,7 @@
 
 - Final local run for version 6.4 after the reference-analysis note and power-distance test: `testDebugUnitTest assembleDebug` passed, 32 tests, 0 failures, 0 errors.
 - GitHub Actions run #21 for commit `b10b21d143302d431973200b5d440cfa336835a7` passed tests/build and uploaded `pool-live-trainer-debug`.
+- GitHub Actions run #24 for commit `d4db700a7b261557b4f13a184e555a3d01255882` passed tests/build and uploaded `pool-live-trainer-debug` (artifact 17787813293).
 - GitHub Actions run #19 for commit `819edba25a06f8f65c46e22dc78f0ba153308a32` passed the same test/build job and uploaded `pool-live-trainer-debug`.
 - Android SDK tools emit an SDK XML v4 metadata warning; it has not blocked builds.
 - Table geometry is axis-aligned and does not correct perspective skew. Cue direction needs a visible high-contrast in-game aim guide. Ball identity uses color/stripe appearance, not printed-number OCR. Spin is not detected.
@@ -53,7 +54,7 @@
 ## Last successful build/test
 
 - Command: local Gradle 8.13, JDK 17, Android SDK 35: `testDebugUnitTest assembleDebug`.
-- Last successful result: `BUILD SUCCESSFUL`; the latest local `testDebugUnitTest assembleDebug` completed in 15s. The tasks were up-to-date; the preceding full test run passed 32 tests, 0 failures, 0 errors. `git diff --check` passed. GitHub Actions run #21 passed for the preceding code commit; the current documentation changes still need a push-triggered run.
+- Last successful result: `BUILD SUCCESSFUL`; the latest local `testDebugUnitTest assembleDebug` completed in 15s. The tasks were up-to-date; the full local test report contains 32 tests, 0 failures, 0 errors. GitHub Actions run #24 passed for commit `d4db700a7b261557b4f13a184e555a3d01255882` and uploaded the debug APK artifact.
 - APK: version 6.4 debug, arm64-v8a.
 
 ## Exact next steps
