@@ -1,9 +1,11 @@
 
-name: Build Pool Practice Overlay APK
+name: Build 8 Ball Pool Practice Overlay APK
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'PoolPracticeOverlay-source.zip'
       - '.github/workflows/build.yml'
@@ -14,28 +16,35 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Extract Android project
-        run: unzip -o PoolPracticeOverlay-source.zip -d project
+        run: |
+          unzip -o PoolPracticeOverlay-source.zip -d project
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Build APK
         run: gradle -p project assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: PoolPracticeOverlay-debug
+          name: 8BallPool-Practice-Overlay
           path: project/app/build/outputs/apk/debug/app-debug.apk
-          
+          if-no-files-found: error
