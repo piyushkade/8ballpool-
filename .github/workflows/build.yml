@@ -1,12 +1,12 @@
 
-name: Build Pool Live Trainer V3
+name: Build Pool Live Trainer V4
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
     paths:
-      - 'PoolLiveTrainer-V3-source.zip'
+      - 'PoolLiveTrainer-V4-source.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -15,31 +15,26 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract V3 project
-        run: unzip -o PoolLiveTrainer-V3-source.zip -d project
+      - name: Extract V4 project
+        run: unzip -o PoolLiveTrainer-V4-source.zip -d project
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build V3 APK
+      - name: Build V4 APK
         run: gradle -p project assembleDebug
 
-      - name: Upload V3 APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Pool-Live-Trainer-V3
+          name: Pool-Live-Trainer-V4
           path: project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
