@@ -1,0 +1,231 @@
+package com.practice.pooloverlay
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+class MainActivity : Activity() {
+    private lateinit var statusText: TextView
+    private lateinit var preview: ImageView
+    private var receiverRegistered = false
+
+    private val captureReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == OverlayService.ACTION_STATUS) {
+                renderStatus(
+                    intent.getStringExtra(OverlayService.EXTRA_STATUS)
+                        ?: "Capture status changed."
+                )
+                intent.getStringExtra(OverlayService.EXTRA_PREVIEW_PATH)?.let(::showPreview)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(244, 247, 244)
+        window.navigationBarColor = Color.rgb(244, 247, 244)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        buildScreen()
+        renderStatus("Overlay stopped.")
+        restorePreview()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(OverlayService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(captureReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(captureReceiver, filter)
+        }
+        receiverRegistered = true
+        restorePreview()
+    }
+
+    override fun onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(captureReceiver)
+            receiverRegistered = false
+        }
+        super.onStop()
+    }
+
+    private fun buildScreen() {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(24))
+            setBackgroundColor(Color.rgb(244, 247, 244))
+        }
+        page.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(
+                dp(22),
+                dp(24) + insets.systemWindowInsetTop,
+                dp(22),
+                dp(24) + insets.systemWindowInsetBottom
+            )
+            insets
+        }
+
+        val title = TextView(this).apply {
+            text = "Pool Live Trainer"
+            textSize = 26f
+            setTextColor(Color.rgb(24, 36, 29))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        page.addView(title)
+
+        page.addView(TextView(this).apply {
+            text = "Overlay foundation · V1 + screen capture · V2"
+            textSize = 14f
+            setTextColor(Color.rgb(89, 103, 94))
+            setPadding(0, dp(5), 0, dp(18))
+        })
+
+        val instructions = TextView(this).apply {
+            text = "Start the overlay, approve Android’s screen capture prompt, then open 8 Ball Pool. The POOL bubble can be moved and tapped to pause or resume capture. Captured frames appear below when you return to this app."
+            textSize = 15f
+            setTextColor(Color.rgb(45, 58, 49))
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            setBackgroundColor(Color.WHITE)
+        }
+        page.addView(instructions, matchWidth())
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(17), 0, dp(7))
+        }
+        val startButton = Button(this).apply {
+            text = "Start overlay"
+            setOnClickListener { startOverlayFlow() }
+        }
+        val stopButton = Button(this).apply {
+            text = "Stop"
+            setOnClickListener { stopOverlay() }
+        }
+        actions.addView(startButton, LinearLayout.LayoutParams(0, dp(50), 1f))
+        actions.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
+        actions.addView(stopButton, LinearLayout.LayoutParams(0, dp(50), 1f))
+        page.addView(actions)
+
+        statusText = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(52, 69, 57))
+            setPadding(dp(2), dp(6), dp(2), dp(14))
+        }
+        page.addView(statusText)
+
+        page.addView(TextView(this).apply {
+            text = "Latest screen capture"
+            textSize = 18f
+            setTextColor(Color.rgb(24, 36, 29))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(5), 0, dp(8))
+        })
+        preview = ImageView(this).apply {
+            contentDescription = "Latest captured screen frame"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.rgb(225, 231, 226))
+            adjustViewBounds = true
+            minimumHeight = dp(180)
+        }
+        page.addView(preview, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(260)
+        ))
+
+        page.addView(TextView(this).apply {
+            text = "No trajectories are drawn in this build. Detection and physics will be added after capture and touch-through are verified on the device."
+            textSize = 13f
+            setTextColor(Color.rgb(105, 83, 44))
+            setPadding(0, dp(12), 0, dp(3))
+        })
+
+        setContentView(ScrollView(this).apply { addView(page) })
+    }
+
+    private fun startOverlayFlow() {
+        if (!Settings.canDrawOverlays(this)) {
+            renderStatus("Allow “Display over other apps”, then return and tap Start overlay again.")
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(settingsIntent)
+            return
+        }
+
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+        renderStatus("Waiting for Android’s screen capture approval.")
+    }
+
+    @Deprecated("Uses the platform MediaProjection consent result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            renderStatus("Screen capture was not approved. The overlay was not started.")
+            return
+        }
+
+        val serviceIntent = Intent(this, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_START
+            putExtra(OverlayService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(OverlayService.EXTRA_RESULT_DATA, data)
+        }
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+        renderStatus("Starting capture and the POOL bubble…")
+    }
+
+    private fun stopOverlay() {
+        stopService(Intent(this, OverlayService::class.java))
+        renderStatus("Overlay stopped.")
+    }
+
+    private fun restorePreview() {
+        val prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+        renderStatus(prefs.getString(OverlayService.PREF_STATUS, "Overlay stopped.") ?: "Overlay stopped.")
+        prefs.getString(OverlayService.PREF_PREVIEW_PATH, null)?.let(::showPreview)
+    }
+
+    private fun showPreview(path: String) {
+        val bitmap = BitmapFactory.decodeFile(path) ?: return
+        preview.setImageBitmap(bitmap)
+    }
+
+    private fun renderStatus(message: String) {
+        if (::statusText.isInitialized) statusText.text = message
+    }
+
+    private fun matchWidth() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    companion object {
+        private const val REQUEST_CAPTURE = 401
+    }
+}
